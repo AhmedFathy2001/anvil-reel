@@ -1,0 +1,35 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+
+# Local dev notes (not for publication)
+*.dev.md
+
+# Third-party RuneLite plugin data written into the CWD when the dev client is launched
+# from this dir (e.g. a loot tracker's per-boss tallies) — not Anvil's, never committed.
+boss-loot/
+# RuneLite icon caches (base64 PNG dumps) written by the dev client — game assets, not source.
+/item-icons.json
+/hiscore-icons.json
+/clan-rank-icons.json
+
+# Claude Code worktrees (local only)
+.claude/worktrees/
+
+# Parked source kept out of the build on purpose (see .attic/*/RESTORE.md)
+.attic/
+
+# Local-only dev tooling (dev client against another site, capture, benches, screenshot tools, real-play
+# fixtures). Wired into the build only when present: see build.gradle.
+/dev/
+/HUB-PR-DRAFT.md

@@ -1,0 +1,41 @@
+plugins {
+    id 'java'
+}
+
+repositories {
+    mavenLocal()
+    maven {
+        url = 'https://repo.runelite.net'
+    }
+    mavenCentral()
+}
+
+// 'latest.release' rather than a pinned number: the dev client has to match the LIVE game revision
+// or it crashes on startup reading enums out of a stale cache ("your client is out of date"), and a
+// pin silently rots the moment Jagex pushes an update. It's also what the plugin hub builds against.
+def runeLiteVersion = 'latest.release'
+
+dependencies {
+    compileOnly group: 'net.runelite', name: 'client', version: runeLiteVersion
+    compileOnly 'org.projectlombok:lombok:1.18.30'
+    annotationProcessor 'org.projectlombok:lombok:1.18.30'
+
+    testImplementation 'junit:junit:4.12'
+    testImplementation group: 'net.runelite', name: 'client', version: runeLiteVersion
+    testImplementation group: 'net.runelite', name: 'jshell', version: runeLiteVersion
+}
+
+group = 'com.anvilreel'
+// One source for the version: ReelApi reads the same resource and sends it as X-Anvil-Reel-Version.
+version = file('src/main/resources/com/anvilreel/version.txt').text.trim()
+sourceCompatibility = '11'
+targetCompatibility = '11'
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// Local-only dev tooling, kept out of the published repository (gitignored); applied only when present.
+if (file('dev/dev.gradle').exists()) {
+    apply from: 'dev/dev.gradle'
+}
