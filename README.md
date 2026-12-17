@@ -3,7 +3,7 @@
 Replays, clips and live for [Anvil](https://anvilosrs.com), the home for Old School RuneScape players, streamers and clans.
 
 - **OBS clips.** Reel saves an OBS clip of your personal bests, raids, purple chests, pets, new collection log slots, valuable drops, and (if you turn them on) boss kills, deaths and level-ups. A hotkey saves a clip whenever you like.
-- **Scene replays.** Reel records your play as a light scene replay, not a video: what is on your screen, tick by tick. Replays are kept on this PC until you sign in and choose to upload them.
+- **Scene replays.** Reel records your play as a light scene replay, not a video: what is on your screen, tick by tick. Replays recorded while signed out are kept on this PC until you sign in and choose to upload them, or export one as a single file and upload it on Anvil's Replays page.
 - **Live.** Signed in, you can stream a live view of your game on Anvil. Viewers' messages can show in your chat box, where only you see them.
 
 ## Getting started
@@ -28,7 +28,7 @@ Reel only ever contacts:
 After you sign in, Reel sends:
 
 - **Your scene recording**, while recording is on: what is on your screen, including nearby players and NPCs, your own interface, inventory and worn gear, and chat lines as your Anvil chat settings allow. Private messages are off unless you turn them on there. **What you type is never recorded.**
-- **Your OBS clips**, and for a clip with no OBS video, one small still of the game view at that moment. The chat box is cut off it and private messages and the world switcher are painted over.
+- **Your OBS clips**, and for a clip with no OBS video, one small still of the game view at that moment. The chat box is cut off it and private messages and the world switcher are painted over. No still is taken while your screen is hidden.
 - **The names of the RuneLite overlays being drawn** (plugin and overlay names only, never their content), so Anvil can show which plugins it can't draw yet.
 
 What Reel holds back:
@@ -37,7 +37,13 @@ What Reel holds back:
 - The **Hide screen hotkey** hides your game from recordings and viewers (they see "Be right back") until you press it again. Use it for a bank PIN.
 - With **Entity Hider** on, only who it hides is sent, never the friend, clan or party facts behind that.
 
-Replays on this PC are kept in Reel's folder under your RuneLite directory, within the disk space you set. The oldest go first, and any over 14 days old.
+## Recordings on this PC
+
+Replays recorded while signed out are kept in Reel's folder under your RuneLite directory, within the disk space you set. The oldest go first, and any over 14 days old.
+
+They are listed in the side panel under **Saved on this PC**. **Export** saves one as a single `.anvilreel` file wherever you choose. Exporting sends nothing anywhere. Upload the file on Anvil's Replays page (anvilosrs.com/replays) when you like. A recording uploaded from a file is marked as such and never counts as proof.
+
+An `.anvilreel` file is a plain ZIP (nothing compressed) of the recording's folder: `who.txt` (the character's name and account hash), the recording's chunks, and the images and settings they use. Any unzip tool opens it.
 
 ## License
 

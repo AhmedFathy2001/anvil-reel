@@ -202,7 +202,7 @@ public class ReelPlugin extends Plugin {
 			var p = pending;
 			if (p == null) return;
 			p.evict(now());
-			localBytes = p.bytes();
+			localChanged(p);
 			var k = kept;
 			if (k != null) k.evict(now(), this::agedOut);
 			if (signedIn()) executor.schedule(this::offerPending, 5, SECONDS);
@@ -284,7 +284,11 @@ public class ReelPlugin extends Plugin {
 		}
 		if ("localCapGb".equals(e.getKey()) && pending != null) {
 			pending.capBytes = config.localCapGb() * GB;
-			executor.execute(() -> pending.evict(now()));
+			var p = pending;
+			executor.execute(() -> {
+				p.evict(now());
+				localChanged(p);
+			});
 		}
 		if ("webhook".equals(e.getKey()) && !empty(config.webhook()) && !ReelApi.webhookOk(config.webhook())) warn(msg("hook.bad"));
 	}
@@ -1273,9 +1277,52 @@ public class ReelPlugin extends Plugin {
 				localOk = false;
 				warn("Couldn't save the recording on this PC (is the disk full?), so recording here stopped.");
 			}
-			localBytes = p.bytes();
+			localChanged(p);
 		} catch (IOException | RuntimeException e) {
 		}
+	}
+
+	/** Executor: what's on this PC changed; the status line's size and the panel's Saved on this PC list follow. */
+	void localChanged(LocalTapes p) {
+		localBytes = p.bytes();
+		var f = java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm");
+		var rows = new ArrayList<Object[]>();
+		for (var r : p.recordings()) {
+			var name = p.who(r[0])[0];
+			var at = java.time.Instant.ofEpochMilli(r[0]).atZone(java.time.ZoneId.systemDefault());
+			rows.add(new Object[]{r[0], (name.isEmpty() ? "Recording" : name) + ", " + f.format(at) + ", " + Math.max(1, r[1] / 60_000) + " min", name});
+		}
+		var pn = panel;
+		if (pn != null) pn.saved(rows);
+	}
+
+	/** Export pressed (Swing thread): where to save it, then the file written off the client and Swing threads. */
+	void exportRecording(long at, String name) {
+		var p = pending;
+		if (p == null) return;
+		var chosen = new Filepath.Chooser().setIsSave().setAcceptsFiles().setDialogTitle("Export recording")
+			.addExtensionFilter("Anvil Reel recording", "anvilreel").setDefaultExtension("anvilreel")
+			.setFileName(LocalTapes.fileName(name, at, java.time.ZoneId.systemDefault())).showDialog((java.awt.Component) panel);
+		if (chosen == null || chosen.isEmpty()) return;
+		var f = chosen.get(0);
+		browseExec.execute(() -> {
+			String say;
+			try {
+				int n;
+				try (var out = f.openOutputStream()) {
+					n = p.export(at, out);
+				}
+				if (n > 0) say = "Saved as " + f.getFileName() + ". Upload it on Anvil's Replays page (anvilosrs.com/replays).";
+				else {
+					f.deleteIfExists();
+					say = "Nothing of that recording is left on this PC.";
+				}
+			} catch (IOException | RuntimeException e) {
+				say = "Couldn't export the recording there.";
+			}
+			var msg = say;
+			SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(panel, msg, "Anvil Reel", JOptionPane.INFORMATION_MESSAGE));
+		});
 	}
 
 	/** Signed in with recordings or clips held on this PC: upload them or delete them (once a run). */
@@ -1297,7 +1344,7 @@ public class ReelPlugin extends Plugin {
 				p.deleteAll();
 				// Clips: only those Reel moved into its own folder are deleted; ones in OBS's folder are only forgotten.
 				if (k != null) for (var x : k.waiting()) k.forget(x);
-				localBytes = 0;
+				localChanged(p);
 				show();
 			});
 		});
@@ -1347,7 +1394,7 @@ public class ReelPlugin extends Plugin {
 				if (offLater) wait = 3_600_000;
 				else if (none) {
 					uploading = false;
-					localBytes = p.bytes();
+					localChanged(p);
 					tell(notOurs.isEmpty() ? "Your recordings from this PC are uploaded." : "Uploaded what this login can: the rest are of characters on another account.");
 					show();
 					return;
@@ -1385,7 +1432,7 @@ public class ReelPlugin extends Plugin {
 					wait = upGap;
 				}
 				p.evict(now());
-				localBytes = p.bytes();
+				localChanged(p);
 			}
 		} catch (IOException | RuntimeException e) {
 			upGap = Math.min(300_000, upGap * 2);

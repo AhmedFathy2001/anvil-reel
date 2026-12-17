@@ -134,4 +134,37 @@ public class LocalTapesTest {
 			}
 		}
 	}
+
+	@Test public void exportsARecordingAsOneStoredZipOfItsOwnFilesOnly() throws Exception {
+		var s = store(1 << 30);
+		long at = NOW - 100_000, other = NOW - 50_000;
+		write(s, at, 0, false, at + 45_000, 100);
+		write(s, at, 1, true, at + 90_000, 200);
+		write(s, other, 0, true, other + 45_000, 50);
+		var d = tmp.getRoot().toPath().resolve("pending/s" + at);
+		Files.write(d.resolve("notes.txt"), new byte[]{9});
+		Files.write(d.resolve("2.0._1_2.tape.part"), new byte[]{9});
+		var out = new java.io.ByteArrayOutputStream();
+		assertEquals(2, s.export(at, out));
+		var got = new TreeMap<String, byte[]>();
+		try (var z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(out.toByteArray()))) {
+			for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+				assertEquals(java.util.zip.ZipEntry.STORED, e.getMethod());
+				got.put(e.getName(), z.readAllBytes());
+			}
+		}
+		var p = "s" + at + "/";
+		assertEquals(new TreeSet<>(List.of(p + "who.txt", p + "0.0.toa_" + at + "_" + (at + 45_000) + ".tape", p + "1.1.toa_" + (at + 45_000) + "_" + (at + 90_000) + ".tape",
+			p + "img-" + "a".repeat(64) + ".png", p + "rl-" + "b".repeat(64) + ".json")), got.keySet());
+		assertArrayEquals(bytes(200), got.get(p + "1.1.toa_" + (at + 45_000) + "_" + (at + 90_000) + ".tape"));
+		assertEquals("Zezima\n123\n", new String(got.get(p + "who.txt"), StandardCharsets.UTF_8));
+		assertEquals(List.of(at, other), s.recordings().stream().map(r -> r[0]).collect(java.util.stream.Collectors.toList()));
+		assertEquals(90_000L, s.recordings().get(0)[1]);
+	}
+
+	@Test public void anExportIsNamedForItsCharacterAndStartSafelyOnAnyOs() {
+		var utc = java.time.ZoneOffset.UTC;
+		assertEquals("Iron Zez 2027-01-15 08-00.anvilreel", LocalTapes.fileName("Iron\u00a0Zez", NOW, utc));
+		assertEquals("Recording 1970-01-01 00-00.anvilreel", LocalTapes.fileName("../:*?", 0, utc));
+	}
 }

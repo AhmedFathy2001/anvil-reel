@@ -1,10 +1,13 @@
 package com.anvilreel;
 
-import java.io.IOException;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.*;
 import java.util.stream.Collectors;
+import java.util.zip.*;
 import net.runelite.client.util.Filepath;
 
 /**
@@ -21,6 +24,7 @@ class LocalTapes {
 	static final long MAX_AGE_MS = 14L * 86_400_000;
 	static final Pattern CHUNK = Pattern.compile("^(\\d+)\\.([01])\\.([a-z-]*)_(\\d+)_(\\d+)\\.tape$");
 	static final Pattern SESSION = Pattern.compile("^s(\\d+)$");
+	static final Pattern ASSET = Pattern.compile("^(img-[0-9a-f]{64}\\.png|rl-[0-9a-f]{64}\\.json)$");
 
 	final Filepath root;
 	volatile long capBytes;
@@ -182,6 +186,58 @@ class LocalTapes {
 
 	/** Whether this is the last chunk the session holds (sent as its last: one that crashed never said so). */
 	static boolean lastHeld(List<Chunk> all, Chunk c) { return all.stream().noneMatch(o -> o.recAt == c.recAt && o.seq > c.seq); }
+
+	/** Each recording held, oldest first: {recAt, ms recorded}. */
+	List<long[]> recordings() {
+		var span = new TreeMap<Long, Long>();
+		for (var c : chunks()) span.merge(c.recAt, Math.max(0, c.to - c.from), Long::sum);
+		var out = new ArrayList<long[]>();
+		span.forEach((k, v) -> out.add(new long[]{k, v}));
+		return out;
+	}
+
+	/**
+	 * A recording as one .anvilreel file: a plain ZIP, every entry stored (the chunks are gzip already), its folder's
+	 * who.txt, chunks and assets under "s<recAt>/" by their own names, nothing else. Returns the chunks written.
+	 * A file evicted meanwhile is left out; no lock is held, so recording carries on.
+	 */
+	int export(long recAt, OutputStream out) throws IOException {
+		var files = new ArrayList<Filepath>();
+		try (var s = dir(recAt).walk(1)) {
+			s.filter(f -> f.isFile() && ("who.txt".equals(f.getFileName()) || CHUNK.matcher(f.getFileName()).matches() || ASSET.matcher(f.getFileName()).matches())).forEach(files::add);
+		}
+		files.sort(Comparator.comparing(Filepath::getFileName));
+		int n = 0;
+		var z = new ZipOutputStream(out);
+		z.setMethod(ZipOutputStream.STORED);
+		for (var f : files) {
+			byte[] b;
+			try {
+				b = read(f);
+			} catch (IOException e) {
+				continue;
+			}
+			var e = new ZipEntry("s" + recAt + "/" + f.getFileName());
+			var crc = new CRC32();
+			crc.update(b);
+			e.setSize(b.length);
+			e.setCompressedSize(b.length);
+			e.setCrc(crc.getValue());
+			e.setTime(recAt);
+			z.putNextEntry(e);
+			z.write(b);
+			z.closeEntry();
+			if (f.getFileName().endsWith(".tape")) n++;
+		}
+		z.finish();
+		return n;
+	}
+
+	/** "<character> <yyyy-MM-dd HH-mm>.anvilreel", safe on every OS. */
+	static String fileName(String rsn, long recAt, ZoneId zone) {
+		var n = (rsn == null ? "" : rsn.replace('\u00a0', ' ')).replaceAll("[^A-Za-z0-9 _-]", "").trim();
+		return (n.isEmpty() ? "Recording" : n) + " " + DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm").format(Instant.ofEpochMilli(recAt).atZone(zone)) + ".anvilreel";
+	}
 
 	synchronized void deleteAll() {
 		try {

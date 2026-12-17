@@ -38,7 +38,8 @@ class ReelPanel extends PluginPanel {
 	final JPanel account = fit(new BorderLayout(7, 0)), signedOut = card(), liveCard = round(null, CARD, RED.darker()), tabs = fit(new GridLayout(1, 3, 2, 0)), me = column();
 	final ReelBrowse lives = new ReelBrowse(true, "Search streamers", new String[][]{{"everyone", "All"}, {"following", "Following"}, {"clan", "My clan"}}),
 		clipsTab = new ReelBrowse(false, "Search clips or players", new String[][]{{"mine", "Mine"}, {"clan", "My clan"}, {"explore", "Explore"}});
-	final JPanel tipCard = round(new BorderLayout(6, 0), CARD, null);
+	final JPanel tipCard = round(new BorderLayout(6, 0), CARD, null), saved = column();
+	Object savedShown;
 	final JLabel tipText = label("", SMALL, LIGHT);
 	/** Ticks the LIVE pill and the live card once a second while live. */
 	final javax.swing.Timer clock = new javax.swing.Timer(1000, e -> tickLive());
@@ -169,6 +170,8 @@ class ReelPanel extends PluginPanel {
 		me.add(two);
 		openLive.addActionListener(e -> p.openLive());
 		copyLive.addActionListener(e -> p.copyLive());
+
+		me.add(saved);
 
 		me.add(section("OBS clips"));
 		me.add(obsNote);
@@ -608,6 +611,31 @@ class ReelPanel extends PluginPanel {
 				}
 			}
 			link.setVisible(s != ObsSetup.State.READY);
+			revalidate();
+			repaint();
+		});
+	}
+
+	/**
+	 * Saved on this PC: a row per recording kept here ({recAt, its line}), each with Export (one .anvilreel file to
+	 * upload on Anvil's Replays page). Hidden when none.
+	 */
+	void saved(java.util.List<Object[]> rows) {
+		var key = rows.stream().map(r -> r[0] + " " + r[1]).collect(java.util.stream.Collectors.toList());
+		SwingUtilities.invokeLater(() -> {
+			if (key.equals(savedShown)) return;
+			savedShown = key;
+			saved.removeAll();
+			if (!rows.isEmpty()) saved.add(section("Saved on this PC"));
+			for (var r : rows) {
+				var row = fit(new BorderLayout(6, 0));
+				row.add(plain((String) r[1], SMALL, LIGHT), BorderLayout.CENTER);
+				var b = btn("Export", "Save this recording as one file, to upload on Anvil's Replays page", false);
+				b.addActionListener(e -> { if (plugin != null) plugin.exportRecording((Long) r[0], (String) r[2]); });
+				row.add(b, BorderLayout.EAST);
+				saved.add(row);
+				saved.add(gap(4));
+			}
 			revalidate();
 			repaint();
 		});
