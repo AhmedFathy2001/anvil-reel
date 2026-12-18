@@ -193,6 +193,21 @@ public class HudFieldsTest {
 		assertTrue(SceneTape.DRAWN_HUB.contains("timers-ca"));
 	}
 
+	@Test public void collectionLogLuckKeepsItsSwitchesAndMathsSettingsOnly() {
+		assertFalse("nothing stored", groups(new HashMap<>()).containsKey("collectionlogluck"));
+		var on = groups(new HashMap<>(Map.of("collectionlogluck.avg_personal_cox_points", "45000", "collectionlogluck.show_luck_background_on_collection_log", "false",
+			"collectionlogluck.num_maggot_king_eggs_taken_key", "2", "collectionlogluck.shellbane_gryphon_kc_pre_buff2", "6", "collectionlogluck.collection_log_luck_version", "v1.2.5")));
+		assertEquals("on", on.get("collectionlogluck"));
+		assertEquals("45000", on.get("collectionlogluck.avg_personal_cox_points"));
+		assertEquals("false", on.get("collectionlogluck.show_luck_background_on_collection_log"));
+		assertEquals("2", on.get("collectionlogluck.num_maggot_king_eggs_taken_key"));
+		assertEquals("6", on.get("collectionlogluck.shellbane_gryphon_kc_pre_buff2"));
+		assertFalse(on.containsKey("collectionlogluck.collection_log_luck_version"));
+		assertFalse("switched off", groups(new HashMap<>(Map.of("collectionlogluck.avg_nex_contribution", "0.3", "runelite.collectionlogluckplugin", "false"))).containsKey("collectionlogluck"));
+		assertTrue(SceneTape.RUNELITE_KEYS.matcher("collectionlogluckplugin").matches());
+		assertTrue(SceneTape.DRAWN_HUB.contains("collection-log-luck"));
+	}
+
 	@Test public void entityHiderRecordsItsHideSwitchesOnlyWhileOn() {
 		var on = groups(new HashMap<>(Map.of("runelite.entityhiderplugin", "true", "entityhider.hidePlayers", "false", "entityhider.hideNPCs2D", "true",
 			"entityhider.hideLocalPlayer2D", "true", "entityhider.hideRandomEvents", "true", "entityhider.somethingElse", "x")));

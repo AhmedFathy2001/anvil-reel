@@ -707,7 +707,8 @@ class SceneTape {
 	/** The hub plugins the site draws (their hub names), and the RuneLite settings it reads. */
 	static final List<String> DRAWN_HUB = List.of("world-hider", "target-true-tile", "better-npc-highlight", "cox-additions", "tile-packs", "prayer-markers", "custom-vital-bars",
 		"chat-fade", "cox-qol", "crab-solver", "customizable-xp-drops", "thrall-helper", "tob-utilities", "tobqol", "tombs-of-amascut", "unpotted-reminder", "vengeance-helper",
-		"wilderness-multi-lines", "line-markers", "amulet-of-bounty-alerter", "protect-item-notifier", "imbued-heart-notifier", "attacktimer", "timers-ca");
+		"wilderness-multi-lines", "line-markers", "amulet-of-bounty-alerter", "protect-item-notifier", "imbued-heart-notifier", "attacktimer", "timers-ca",
+		"collection-log-luck");
 	/**
 	 * The config groups recorded (only these, never the whole config). "+": on by default; ":x:" is in the group's name but not its
 	 * on/off key; "=key": the on/off key ("runelite.<key>plugin") when it isn't the group's; "*": a hub plugin's, left out until it has settings.
@@ -720,7 +721,7 @@ class SceneTape {
 		"*+thieving=coxthieving", "*+coxtimers", "*+crabsolver", "+party=party2", "xpglobes", "*+tictac7x-charges=tictac7xcharges", "chatfilter", "stretchedmode",
 		"*+Custom Vital Bars=customvitalbars", "*+thrallhelper", "*+vengeancehelper", "*+unpottedreminder", "timestamp", "keyremapping", "+clanchat=chatchannel",
 		"fpscontrol=fps", "*+wildernesslines", "*+linemarkers=linemarker", "*+amuletOfBounty=amuletofbountyalerter", "*+protectitemnotify", "*+example=imbuedheartnotifier", "*+attacktimermetronome", "entityhider",
-		"+agility", "*+timersCaKat=timersca");
+		"+agility", "*+timersCaKat=timersca", "*+collectionlogluck");
 	/**
 	 * Per group, the keys recorded: those the site's renderer reads (src/lib/replay3d/overlays), nothing else. A group not here records
 	 * only that it's on. Chat Filter's and Chat Fade's word, name and regex lists and Party's party id are never among them.
@@ -780,6 +781,8 @@ class SceneTape {
 		"entityhider", "hide(Players2?D?|PartyMembers|Friends|ClanMates|ClanChatMembers|Ignores|LocalPlayer(2D)?|NPCs(2D)?|WorldEntities|Pets|Attackers|Projectiles|DeadNpcs|Thralls|RandomEvents)",
 		"example", "highlightColor|fillHeart|fillHeartOpacity|outlineHeart",
 		"attacktimermetronome", "showTick|fontSize|countColor|lastColor|fontType|ticksPosition|tickHeightOffset|useZeroBasedTickCount|onlyCountLostTicks|maximumLostTicks|lostTickColor",
+		// Collection Log Luck: its label switches and the numbers its maths reads (raid points, contribution, kills before a buff).
+		"collectionlogluck", "hide_personal_luck_calculation|show_luck_(text|background)_on_collection_log|replace_percentile_with_drycalc_number|barrows_bolt_racks_enabled|avg_[a-z_]{1,40}|num_[a-z_]{1,40}|[a-z]{1,10}_toa_unique_chance|fractured_archive_unique_chance|[a-z_]{1,30}_kc_pre_(d_pick_)?buff2?|sarachnis_kc_before_pristine_spider_silk|demonic_brutus_kc",
 		"xpglobes", "alignOrbsVertically|enableCustomArcColor|hideMaxed|Orb duration|Orb size|Progress arc color|Progress arc width|Progress orb background color|Progress orb outline color"
 );
 
@@ -1008,7 +1011,7 @@ class SceneTape {
 
 	/** Chat text with its colour and icon tags only. */
 	static String tags(String s) { return s == null ? null : s.replaceAll("<(?!/?col\\b|img=)[^>]*>", ""); }
-	static final java.util.regex.Pattern RUNELITE_KEYS = java.util.regex.Pattern.compile("fontType|tooltipFontType|infoboxFontType|tooltipPosition|infoBoxVertical|infoBoxSize|infoBoxTextOutline|overlayBackgroundColor|interfaceFontType|[\\w$-]{1,60}_(preferred(Location|Position|Size|Color)|origin[XY])|(gpu|grounditems|worldhider|targettruetile|betternpchighlight|coxvanguards|tilepacks|prayermarkers|customvitalbars|coxthieving|coxadditions|chatfade|theatreqol|tombsofamascut|crabsolver|tobutilities|xpglobes|customizablexpdrops|unpottedreminder|vengeancehelper|thrallhelper|party|prayer|fps|wildernesslines|linemarker|amuletofbountyalerter|protectitemnotify|imbuedheartnotifier|attacktimermetronome|agility|timersca)plugin2?");
+	static final java.util.regex.Pattern RUNELITE_KEYS = java.util.regex.Pattern.compile("fontType|tooltipFontType|infoboxFontType|tooltipPosition|infoBoxVertical|infoBoxSize|infoBoxTextOutline|overlayBackgroundColor|interfaceFontType|[\\w$-]{1,60}_(preferred(Location|Position|Size|Color)|origin[XY])|(gpu|grounditems|worldhider|targettruetile|betternpchighlight|coxvanguards|tilepacks|prayermarkers|customvitalbars|coxthieving|coxadditions|chatfade|theatreqol|tombsofamascut|crabsolver|tobutilities|xpglobes|customizablexpdrops|unpottedreminder|vengeancehelper|thrallhelper|party|prayer|fps|wildernesslines|linemarker|amuletofbountyalerter|protectitemnotify|imbuedheartnotifier|attacktimermetronome|agility|timersca|collectionlogluck)plugin2?");
 	/**
 	 * Friends chat, clan, guest clan and group iron lines, chat and notices both: left out of a public live stream by default.
 	 * By the enum, not the number (GIM chat, GIM notices and UNKNOWN all report -1).
