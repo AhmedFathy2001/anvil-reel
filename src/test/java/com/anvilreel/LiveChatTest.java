@@ -11,7 +11,7 @@ public class LiveChatTest {
 	@Test public void tagsAndBracketsAreStrippedAndTheLineIsCapped() {
 		var l = LiveChat.line("<col=ff0000>Zezima</col>", "<img=1><col=ffff00>Trade</col> me <lt>gt> <b>now</b>\n" + "x".repeat(200));
 		assertTrue(l.startsWith(LiveChat.MARK + "Zezima: Trade me "));
-		var body = l.substring(LiveChat.MARK.length(), l.length() - "</col>".length());
+		var body = l.substring(LiveChat.MARK.length());
 		assertFalse("no tags left from the viewer", body.contains("<") || body.contains(">") || body.contains("\n"));
 		assertTrue(body.length() <= LiveChat.NAME + 2 + LiveChat.MAX);
 		assertEquals(LiveChat.MAX, LiveChat.clean("y".repeat(500), LiveChat.MAX).length());
@@ -20,10 +20,17 @@ public class LiveChatTest {
 		assertFalse("an unclosed tag can't open", LiveChat.clean("a <col=ff00 b", 80).contains("<"));
 		for (var evil : new String[]{"<col=ff0000", "hi <img=12", "<img=1", "x<lt>col=ff0000<gt>y", "<lt>img=1<gt>", ">><<col=ff0000>>", "a<", "<"}) {
 			var l2 = LiveChat.line(evil + "Name", evil + " tail");
-			var inner = l2.substring(LiveChat.MARK.length(), l2.length() - "</col>".length());
+			var inner = l2.substring(LiveChat.MARK.length());
 			assertFalse(evil, inner.contains("<") || inner.contains(">"));
 			assertFalse(evil, inner.contains("lt>") || inner.contains("<gt"));
 		}
+	}
+
+	@Test public void shownAsReelsOwnLines() {
+		var l = LiveChat.shown(LiveChat.line("Zezima", "gz"), null, false);
+		assertTrue(l.startsWith(LiveChat.MARK));
+		assertEquals(LiveChat.MARK + Util.chatLine(null, "Zezima: gz", false, false), l);
+		assertTrue(l.contains("[Anvil Reel]"));
 	}
 
 	@Test public void oneLineASecondAndABurstBecomesACount() {
@@ -31,11 +38,11 @@ public class LiveChatTest {
 		long now = 10_000_000;
 		for (int i = 0; i < 10; i++) c.add("V" + i, "hi " + i, now, now);
 		c.add("Old", "stale", now - 60_000, now);
-		assertTrue(c.next(now).endsWith("V0: hi 0</col>"));
+		assertTrue(c.next(now).endsWith("V0: hi 0"));
 		assertNull("not within a second", c.next(now + 500));
-		assertTrue(c.next(now + 1_000).endsWith("V1: hi 1</col>"));
-		assertTrue(c.next(now + 2_000).endsWith("V2: hi 2</col>"));
-		assertEquals(LiveChat.MARK + "+7 more on Anvil</col>", c.next(now + 3_000));
+		assertTrue(c.next(now + 1_000).endsWith("V1: hi 1"));
+		assertTrue(c.next(now + 2_000).endsWith("V2: hi 2"));
+		assertEquals(LiveChat.MARK + "+7 more on Anvil", c.next(now + 3_000));
 		assertNull("the stale line never shows", c.next(now + 4_000));
 		c.add("A", "b", now, now);
 		c.clear();
@@ -50,6 +57,10 @@ public class LiveChatTest {
 			rig.now = now;
 			if (i == 2) {
 				t.chat(ChatMessageType.CONSOLE, "", LiveChat.line("Viewer", "secret viewer line"), 7);
+				// As shown: in any look, on either chat box, the mark keeps it off.
+				var look = new com.google.gson.JsonParser().parse("{\"palette\":\"custom\",\"tag\":\"#3fa7d6\",\"text\":\"#00ff00\"}").getAsJsonObject();
+				t.chat(ChatMessageType.CONSOLE, "", LiveChat.shown(LiveChat.line("Viewer", "custom look line"), look, true), 8);
+				t.chat(ChatMessageType.CONSOLE, "", LiveChat.shown(LiveChat.line("Viewer", "default look line"), null, false), 9);
 				t.chat(ChatMessageType.PUBLICCHAT, "Bob", LiveChat.MARK + "a player's line");
 				t.chat(ChatMessageType.CONSOLE, "", "other console line");
 			}
@@ -57,7 +68,7 @@ public class LiveChatTest {
 			TapeRig.on(t, "tick", rig.client, rig.cm, rig.ib, now);
 		}
 		var rec = TapeReader.read(t.cut(now - 3_000, now, new Gson(), true)).toString();
-		assertFalse(rec.contains("secret viewer line"));
+		assertFalse(rec.contains("secret viewer line") || rec.contains("custom look line") || rec.contains("default look line"));
 		assertTrue(rec.contains("other console line") && rec.contains("a player's line"));
 	}
 

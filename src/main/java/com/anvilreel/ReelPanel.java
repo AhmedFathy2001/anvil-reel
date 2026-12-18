@@ -175,13 +175,17 @@ class ReelPanel extends PluginPanel {
 		// Signed in with recordings kept signed out: Upload or Keep on PC (nothing goes up without Upload).
 		var up = btn("Upload", "Upload them to your Anvil account", true);
 		var keep = btn("Keep on PC", "Leave them under Saved on this PC, to export or delete", false);
+		var del = btn("Delete", "Delete them from this PC", false);
 		up.addActionListener(e -> p.uploadPending());
 		keep.addActionListener(e -> p.keepPending());
+		del.addActionListener(e -> p.deletePending());
 		var two1 = fit(new GridLayout(1, 2, 6, 0));
-		two1.add(up);
 		two1.add(keep);
+		two1.add(del);
 		askCard.add(askText);
 		askCard.add(gap(6));
+		askCard.add(full(up));
+		askCard.add(gap(4));
 		askCard.add(two1);
 		askCard.setVisible(false);
 		me.add(gap(8));

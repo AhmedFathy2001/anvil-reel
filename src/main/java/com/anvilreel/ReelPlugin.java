@@ -419,6 +419,7 @@ public class ReelPlugin extends Plugin {
 				clips(m);
 				break;
 			case "me":
+			case "look":
 				fetchMe();
 				break;
 			case "endLive":
@@ -953,6 +954,8 @@ public class ReelPlugin extends Plugin {
 		var who = rsn;
 		var hash = api.accountHash;
 		executor.execute(() -> saveLocal(w[0], 0, true, raid == null ? "" : raid, w[0], w[1], who, hash, null));
+		// Once a moment's window, with its last part.
+		if (win.to == 0) tell("Saved a replay of this moment on this PC.");
 	}
 
 	/** The recorder uploads only signed in, for this login's own character, with Clips on. */
@@ -981,7 +984,7 @@ public class ReelPlugin extends Plugin {
 		else {
 			var l = liveChat.next(System.currentTimeMillis());
 			// Client-only: shown in this chat box, never sent; SceneTape skips it by LiveChat.MARK.
-			if (l != null) client.addChatMessage(ChatMessageType.CONSOLE, "", l, null);
+			if (l != null) client.addChatMessage(ChatMessageType.CONSOLE, "", LiveChat.shown(l, look, opaque()), null);
 		}
 		var lp = client.getLocalPlayer();
 		var name = lp == null ? null : Text.sanitize(Objects.toString(lp.getName(), ""));
@@ -1426,6 +1429,24 @@ public class ReelPlugin extends Plugin {
 		startUpload();
 	}
 
+	/** Delete pressed on the ask (Swing thread): asked, then what it asked about (this account's, kept signed out) is gone from this PC. */
+	void deletePending() {
+		var p = pending;
+		var k = kept;
+		if (p == null || JOptionPane.showConfirmDialog(panel, "Delete these recordings and clips from this PC? This can't be undone.", "Anvil Reel", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+		keepPending();
+		executor.execute(() -> {
+			for (var r : p.recordings()) {
+				var h = p.who(r[0])[1];
+				if (here(h) && !mine(p.owner(r[0]), h) && !(recLocal && recAt == r[0])) p.delete(r[0]);
+			}
+			// Clips: only those Reel moved into its own folder are deleted; ones in OBS's folder are only forgotten.
+			if (k != null) for (var c : k.waiting()) if (here(c.hash) && !mine(c.owner, c.hash) && !clipsNotOurs.contains(c)) k.forget(c);
+			localChanged(p);
+			show();
+		});
+	}
+
 	/** Keep on PC pressed: listed under Saved on this PC to export or delete; asked again next sign-in, or when more appear. */
 	void keepPending() {
 		asking = false;
@@ -1731,7 +1752,7 @@ public class ReelPlugin extends Plugin {
 			long s = (now() - recAt) / 1000;
 			return s < 3600 ? s / 60 + ":" + String.format("%02d", s % 60) : s / 3600 + "h" + String.format("%02d", s / 60 % 60);
 		}, msg("recTip"), "Stop", "Recording");
-		liveBox = box(liveBox, liveAt != 0, new Color(0xB36BFF), () -> tape.brb ? "BRB" : "LIVE", msg("liveTip"), "End", "Stream");
+		liveBox = box(liveBox, liveAt != 0, ReelPanel.RED, () -> tape.brb ? "BRB" : "LIVE", msg("liveTip"), "End", "Stream");
 		if (liveBox != null && liveBox.getMenuEntries().size() < 2) liveBox.getMenuEntries().add(new OverlayMenuEntry(MenuAction.RUNELITE_INFOBOX, "Hide", "Stream"));
 	}
 
@@ -1802,12 +1823,12 @@ public class ReelPlugin extends Plugin {
 
 	void say(String s, boolean warn) {
 		clientThread.invokeLater(() -> {
-			if (!loggedIn()) return;
-			// Opaque chatbox: fixed mode, or resizable with transparency off (Anvil's opaqueBox).
-			boolean opaque = !client.isResized() || client.getVarbitValue(VarbitID.CHATBOX_TRANSPARENCY) == 0;
-			client.addChatMessage(ChatMessageType.CONSOLE, "", chatLine(look, s, warn, opaque), null);
+			if (loggedIn()) client.addChatMessage(ChatMessageType.CONSOLE, "", chatLine(look, s, warn, opaque()), null);
 		});
 	}
+
+	/** Opaque chatbox: fixed mode, or resizable with transparency off (Anvil's opaqueBox). */
+	boolean opaque() { return !client.isResized() || client.getVarbitValue(VarbitID.CHATBOX_TRANSPARENCY) == 0; }
 
 	void safely(Runnable r) {
 		try {

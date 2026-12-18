@@ -68,6 +68,14 @@ public class SignedOutKeepTest {
 			var d = w.due(a + 1);
 			if (d != null) assertTrue(d[1] - d[0] <= LocalTapes.Window.LONGEST + 1);
 		}
+		// The chat line is said once a window, with its last part (the window then closed).
+		var y = new LocalTapes.Window();
+		y.add(t);
+		for (long a = t; a <= t + 60_000; a += 4_000) y.add(a);
+		assertNotNull(y.due(t + 21_000));
+		assertTrue("a first part: not yet", y.to != 0);
+		assertNotNull(y.due(Long.MAX_VALUE));
+		assertEquals("the last part: said now", 0, y.to);
 		// A moment already saved adds nothing.
 		var x = new LocalTapes.Window();
 		x.add(t);

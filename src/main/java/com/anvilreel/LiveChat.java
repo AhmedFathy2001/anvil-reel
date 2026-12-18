@@ -5,11 +5,15 @@ import java.util.ArrayDeque;
 /**
  * Viewers' lines from your live stream's chat on Anvil, shown in the game's chat box on this computer
  * only (never sent to the game, never recorded: {@link SceneTape#chat} skips {@link #MARK}). Plain text,
- * one line a second at most; a burst past {@link #QUEUE} becomes "+N more on Anvil".
+ * one line a second at most; a burst past {@link #QUEUE} becomes "+N more on Anvil". Drawn as Reel's own
+ * lines are ({@link Util#chatLine}: [Anvil Reel] in the site's look, readable on either chat box).
  */
 final class LiveChat {
-	/** Starts every line: a console line can't come from another player, and a viewer's text has no tags to fake it. */
-	static final String MARK = "<col=3fa7d6>[Anvil] ";
+	/**
+	 * Starts every line: an empty colour span, drawn as nothing whatever the look, so the tape knows the line by it
+	 * however it's coloured. A console line can't come from another player, and a viewer's text has no tags to fake it.
+	 */
+	static final String MARK = "<col=a11ce5></col>";
 	static final int MAX = 80, NAME = 20, QUEUE = 3;
 	static final long GAP_MS = 1_000, STALE_MS = 30_000;
 
@@ -28,8 +32,11 @@ final class LiveChat {
 	static String line(String name, String text) {
 		var n = clean(name, NAME);
 		var b = clean(text, MAX);
-		return n.isEmpty() || b.isEmpty() ? null : MARK + n + ": " + b + "</col>";
+		return n.isEmpty() || b.isEmpty() ? null : MARK + n + ": " + b;
 	}
+
+	/** A queued line as the chat box shows it: the mark, then the line in Anvil's look. */
+	static String shown(String l, com.google.gson.JsonObject look, boolean opaque) { return MARK + Util.chatLine(look, l.substring(MARK.length()), false, opaque); }
 
 	/** A viewer's line, sent at {@code at} (epoch ms); an old one is dropped. */
 	synchronized void add(String name, String text, long at, long now) {
@@ -44,7 +51,7 @@ final class LiveChat {
 		if (now - last < GAP_MS || (queue.isEmpty() && more == 0)) return null;
 		last = now;
 		if (!queue.isEmpty()) return queue.poll();
-		var l = MARK + "+" + more + " more on Anvil</col>";
+		var l = MARK + "+" + more + " more on Anvil";
 		more = 0;
 		return l;
 	}
