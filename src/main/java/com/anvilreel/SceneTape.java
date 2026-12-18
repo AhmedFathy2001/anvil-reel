@@ -25,7 +25,7 @@ import net.runelite.api.widgets.Widget;
  * dr: objects the map loaded that went since it loaded, [id, x, y, plane, config]..; sc: the scene's [baseX, baseY, sizeX, sizeY].
  * Hits are [actor, amount, type, cycle shown, cycle gone]; shots [id, from, to, fromX, fromY, toX, toY, cycles, startCycle, endCycle, slope,
  * startHeight, endHeight, startPos]. cv adds the client's brightness x100 (5th) and its game build, getRevision (6th: the site picks the cache to draw with). mus [track (varp 3883), music, sound, area volume, master (varp 3796)];
- * snd [[id, delay, loops (0: RuneLite doesn't say), x, y (world, 1/128 tile; -1 for sounds that aren't area sounds), range]]; sl, the scroll layers
+ * snd [[id, delay, loops (0: RuneLite doesn't say), x, y (world, 1/128 tile; -1 for sounds that aren't area sounds), range, muted (1: a plugin muted it, RuneLite's Music mutes; left off when heard)]]; sl, the scroll layers
  * shown [widgetId, x, y, w, h, scrollX, scrollY]. Between ticks, in the frame after them (ms after the tick before): af [[ms, [i, x, y, facing, pose,
  * poseFrame, animFrame]..]] for others that moved, turned or changed pose (i: index into the tick before's actors; 64 nearest, 10 samples a tick, dropped from a cut too big to send)
  * (older builds: sc [[ms, [widgetId, scrollX, scrollY]..]] for scroll layers that moved; now wf has them); wf, the interface as it changed on a frame, and ix, the menu,
@@ -1405,7 +1405,15 @@ class SceneTape {
 	synchronized void hit(Actor a, Hitsplat h, Player me, int gc) { if (hits.size() < 256) hits.add(new Object[]{key(a, me), h.getAmount(), h.getHitsplatType(), gc, h.getDisappearsOnGameCycle()}); }
 
 	/** A sound played: x and y -1 unless it is an area sound. */
-	synchronized void snd(int id, int delay, int x, int y, int range) { if (snd.size() < 64) snd.add(new int[]{id, delay, 0, x, y, range}); }
+	synchronized void snd(int id, int delay, int x, int y, int range) { snd(id, delay, x, y, range, false); }
+
+	/**
+	 * A sound played; `muted`: a plugin consumed it, so the player didn't hear it (RuneLite's Music plugin mutes: area sounds of
+	 * their own, others', NPCs', the world's, prayer sounds). Those carry a 7th element, 1; heard ones stay six long.
+	 */
+	synchronized void snd(int id, int delay, int x, int y, int range, boolean muted) {
+		if (snd.size() < 64) snd.add(muted ? new int[]{id, delay, 0, x, y, range, 1} : new int[]{id, delay, 0, x, y, range});
+	}
 
 	/** RuneLite reports a projectile on every frame it moves: kept once, where it starts and where it lands. */
 	synchronized void shot(Projectile p, Player me) {

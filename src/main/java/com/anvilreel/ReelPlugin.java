@@ -1062,12 +1062,14 @@ public class ReelPlugin extends Plugin {
 	@Subscribe void onItemSpawned(ItemSpawned e) { tape.item(e.getItem(), e.getTile().getWorldLocation(), true); }
 	@Subscribe void onItemDespawned(ItemDespawned e) { tape.item(e.getItem(), null, false); }
 	@Subscribe void onGraphicsObjectCreated(GraphicsObjectCreated e) { tape.gfx(e.getGraphicsObject(), client); }
-	@Subscribe void onSoundEffectPlayed(SoundEffectPlayed e) { tape.snd(e.getSoundId(), e.getDelay(), -1, -1, 0); }
+	// Sounds are read after the other plugins (priority below their 0): one RuneLite's Music plugin muted is consumed by then, and goes
+	// marked muted, so a replay played as the player heard it leaves it out.
+	@Subscribe(priority = -1) void onSoundEffectPlayed(SoundEffectPlayed e) { tape.snd(e.getSoundId(), e.getDelay(), -1, -1, 0, e.isConsumed()); }
 
-	@Subscribe
+	@Subscribe(priority = -1)
 	void onAreaSoundEffectPlayed(AreaSoundEffectPlayed e) {
 		var wv = client.getTopLevelWorldView();
-		if (wv != null) tape.snd(e.getSoundId(), e.getDelay(), (wv.getBaseX() + e.getSceneX() << 7) + 64, (wv.getBaseY() + e.getSceneY() << 7) + 64, e.getRange());
+		if (wv != null) tape.snd(e.getSoundId(), e.getDelay(), (wv.getBaseX() + e.getSceneX() << 7) + 64, (wv.getBaseY() + e.getSceneY() << 7) + 64, e.getRange(), e.isConsumed());
 	}
 
 	@Subscribe
