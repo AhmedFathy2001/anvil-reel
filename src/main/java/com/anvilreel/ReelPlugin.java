@@ -1716,7 +1716,12 @@ public class ReelPlugin extends Plugin {
 		boolean ok = (int) a[0] == 200;
 		// The stream's own address, for Open my live and Copy link.
 		if (token.startsWith("l")) keptAt = ok && bool((JsonObject) a[1], "keep") ? now() : 0;
-		if (ok && token.startsWith("l") && a[1] != null && !empty(str((JsonObject) a[1], "live"))) liveUrl = ReelApi.site + "/live/" + str((JsonObject) a[1], "live");
+		if (ok && token.startsWith("l") && a[1] != null) {
+			// The site's own link (a public stream at the streamer's name), else the stream's key.
+			var path = str((JsonObject) a[1], "path");
+			if (path != null && path.matches("/live/[A-Za-z0-9_-]{1,64}")) liveUrl = ReelApi.site + path;
+			else if (!empty(str((JsonObject) a[1], "live"))) liveUrl = ReelApi.site + "/live/" + str((JsonObject) a[1], "live");
+		}
 		if (ok && token.indexOf('.') < 0) tell("Replay saved.");
 		var need = ok && a[1] != null ? obj((JsonObject) a[1], "need") : null;
 		for (var kind : new String[]{"img", "rl"}) for (var h : arr(need, kind)) {
