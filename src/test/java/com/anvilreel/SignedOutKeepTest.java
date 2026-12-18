@@ -24,14 +24,18 @@ public class SignedOutKeepTest {
 
 	@After public void done() { exec.shutdownNow(); }
 
-	ReelPlugin plugin(boolean auto) {
+	ReelPlugin plugin(boolean auto) { return plugin(auto ? ReelPlugin.idOf("tok") : null); }
+
+	ReelPlugin plugin(String owner) {
 		var p = new ReelPlugin();
 		p.api = new ReelApi(http, new Gson());
 		p.api.token = "tok";
+		p.api.rsn = "Zezima";
+		p.api.accountHash = "123";
 		p.executor = exec;
 		p.me = new JsonParser().parse("{\"mine\":true,\"replays\":true}").getAsJsonObject();
 		p.pending = new LocalTapes(Filepath.Unchecked.getRooted(tmp.getRoot().toPath()).join("pending"), 1 << 30);
-		assertTrue(p.pending.write(NOW - 100_000, 0, true, "", NOW - 100_000, NOW - 55_000, "Zezima", "123", new byte[]{1, 2, 3}, Map.of(), Map.of(), NOW, auto));
+		assertTrue(p.pending.write(NOW - 100_000, 0, true, "", NOW - 100_000, NOW - 55_000, "Zezima", "123", new byte[]{1, 2, 3}, Map.of(), Map.of(), NOW, owner));
 		return p;
 	}
 
@@ -74,9 +78,9 @@ public class SignedOutKeepTest {
 
 	@Test public void aMomentSavedOnThisPcIsASignedOutRecording() throws Exception {
 		var s = new LocalTapes(Filepath.Unchecked.getRooted(tmp.getRoot().toPath()).join("p2"), 1 << 30);
-		assertTrue(s.write(NOW - 30_000, 0, true, "", NOW - 30_000, NOW, "Zezima", "123", new byte[]{1}, Map.of(), Map.of(), NOW, false));
+		assertTrue(s.write(NOW - 30_000, 0, true, "", NOW - 30_000, NOW, "Zezima", "123", new byte[]{1}, Map.of(), Map.of(), NOW, null));
 		assertEquals(1, s.recordings().size());
-		assertFalse("waits for Upload", s.auto(NOW - 30_000));
+		assertNull("waits for Upload", s.owner(NOW - 30_000));
 		s.delete(NOW - 30_000);
 		assertTrue(s.recordings().isEmpty());
 	}
@@ -128,6 +132,48 @@ public class SignedOutKeepTest {
 		assertEquals(1, sent.size());
 		assertEquals("1", sent.get(0).header("X-Replay-Backlog"));
 		assertTrue(p.pending.chunks().isEmpty());
+	}
+
+	@Test public void anotherAnvilSignInNeverSendsItByItself() throws Exception {
+		var p = plugin(ReelPlugin.idOf("someone else's token"));
+		p.offerPending();
+		settle();
+		assertTrue("nothing sent", sent.isEmpty());
+		assertEquals("asked instead", 1, p.askedN);
+	}
+
+	@Test public void anotherGameAccountNeverSendsItAndIsNotEvenListed() throws Exception {
+		var p = plugin(true);
+		p.api.accountHash = "999";
+		p.offerPending();
+		settle();
+		assertTrue(sent.isEmpty());
+		assertEquals("waits for its own account", 0, p.askedN);
+		p.uploadPending();
+		settle();
+		assertTrue("not even after Upload", sent.isEmpty());
+		assertEquals(1, p.pending.chunks().size());
+	}
+
+	@Test public void aKeptClipGoesUpAsItsOwnCharacterOnlyForItsOwnSignIn() throws Exception {
+		var p = plugin(true);
+		p.pending.deleteAll();
+		var obs = tmp.newFolder("Videos").toPath();
+		java.nio.file.Files.write(obs.resolve("clip.mp4"), new byte[]{1, 2});
+		p.kept = new LocalClips(Filepath.Unchecked.getRooted(tmp.getRoot().toPath().resolve("clips")), new Gson(), 1L << 40, 100);
+		var c = p.kept.add(obs.resolve("clip.mp4").toString(), obs.toString(), false, null, "Pet", false, NOW);
+		c.owner = ReelPlugin.idOf("other");
+		c.rsn = "Zezima";
+		c.hash = "123";
+		p.offerPending();
+		settle();
+		assertTrue("another sign-in's: not by itself", sent.isEmpty());
+		c.owner = ReelPlugin.idOf("tok");
+		p.uploading = true;
+		p.uploadNext();
+		assertEquals("this sign-in's, this account: by itself", 1, sent.size());
+		assertEquals("Zezima", sent.get(0).header("X-RSN"));
+		assertEquals("123", sent.get(0).header("X-Account-Hash"));
 	}
 
 	@Test public void theAskSaysHowMuch() {

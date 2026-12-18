@@ -43,7 +43,7 @@ While you're signed out, Reel holds the last minute of play in memory only. When
 
 Recordings are kept in Reel's folder under your RuneLite directory, within the disk space you set. The oldest go first, and any over 14 days old.
 
-When you sign in with recordings saved on this PC, the side panel asks once whether to upload them to Anvil. **Upload** sends them; **Keep on PC** leaves them where they are. Nothing kept while signed out is uploaded without that press. What was saved while signed in but couldn't go up yet (recorded while Anvil's recording wasn't open, a clip Anvil hadn't answered, your storage full) is retried on its own.
+When you sign in with recordings saved on this PC, the side panel asks once whether to upload them to Anvil. **Upload** sends them; **Keep on PC** leaves them where they are. Nothing kept while signed out is uploaded without that press. What was saved while signed in but couldn't go up yet (recorded while Anvil's recording wasn't open, a clip Anvil hadn't answered, your storage full) is retried on its own, but only by the same sign-in with the same game account logged in. Anything else is asked about, and recordings of another game account are listed only while that account is logged in.
 
 They are listed in the side panel under **Saved on this PC**, each with **Export** and **Delete**. **Export** saves one as a single `.anvilreel` file wherever you choose. Exporting sends nothing anywhere. Upload the file on Anvil's Replays page (anvilosrs.com/replays) when you like. A recording uploaded from a file is marked as such and never counts as proof.
 

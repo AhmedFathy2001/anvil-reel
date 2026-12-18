@@ -15,8 +15,8 @@ import net.runelite.client.util.Filepath;
  * Exactly what an upload would have been (the same tape, so the same privacy: no private messages,
  * nothing typed, World Hider, Hide screen), never sent anywhere until the player chooses to.
  *
- * pending/s<recAt>/: who.txt (the character's name and account hash), signedin.txt when recorded signed in (only
- * those go up by themselves: the rest wait for the player's Upload), each chunk as
+ * pending/s<recAt>/: who.txt (the character's name and account hash), signedin.txt when recorded signed in (the
+ * Anvil sign-in's id: only that sign-in, playing that account, sends it by itself; the rest wait for Upload), each chunk as
  * "<seq>.<last>.<raid>_<from>_<to>.tape" (written as .part, then renamed: a crash leaves no half file),
  * and the images and settings its chunks name, once a session, as img-<hash>.png and rl-<hash>.json.
  * Kept under a size cap and for 14 days, the oldest chunk going first.
@@ -92,15 +92,15 @@ class LocalTapes {
 	 * the cap and age. False when it couldn't be written (a full disk): the caller stops recording here.
 	 */
 	synchronized boolean write(long recAt, int seq, boolean last, String raid, long from, long to, String rsn, String accountHash, byte[] gz, Map<String, byte[]> imgs, Map<String, byte[]> rls, long now) {
-		return write(recAt, seq, last, raid, from, to, rsn, accountHash, gz, imgs, rls, now, false);
+		return write(recAt, seq, last, raid, from, to, rsn, accountHash, gz, imgs, rls, now, null);
 	}
 
-	/** auto: recorded signed in, so it may go up without asking (marked before its first chunk lands). */
-	synchronized boolean write(long recAt, int seq, boolean last, String raid, long from, long to, String rsn, String accountHash, byte[] gz, Map<String, byte[]> imgs, Map<String, byte[]> rls, long now, boolean auto) {
+	/** owner: the Anvil sign-in that recorded it signed in (null: signed out), marked before its first chunk lands. */
+	synchronized boolean write(long recAt, int seq, boolean last, String raid, long from, long to, String rsn, String accountHash, byte[] gz, Map<String, byte[]> imgs, Map<String, byte[]> rls, long now, String owner) {
 		try {
 			var d = dir(recAt);
 			d.createDirectories();
-			if (auto) put(d.join(AUTO), new byte[]{1});
+			if (owner != null) put(d.join(AUTO), owner.getBytes(StandardCharsets.UTF_8));
 			var who = d.join("who.txt");
 			if (!who.exists()) who.write((rsn == null ? "" : rsn) + "\n" + (accountHash == null ? "" : accountHash) + "\n");
 			for (var e : imgs.entrySet()) put(d.join("img-" + e.getKey() + ".png"), e.getValue());
@@ -274,8 +274,14 @@ class LocalTapes {
 		return (n.isEmpty() ? "Recording" : n) + " " + DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm").format(Instant.ofEpochMilli(recAt).atZone(zone)) + ".anvilreel";
 	}
 
-	/** Recorded signed in: uploaded without asking. Anything else (signed out, a moment, a folder from before) waits for Upload. */
-	boolean auto(long recAt) { return dir(recAt).join(AUTO).exists(); }
+	/** The Anvil sign-in that recorded it signed in, or null (signed out, a moment, a folder from before). */
+	String owner(long recAt) {
+		try {
+			return new String(read(dir(recAt).join(AUTO)), StandardCharsets.UTF_8).trim();
+		} catch (IOException | RuntimeException e) {
+			return null;
+		}
+	}
 
 	synchronized void delete(long recAt) {
 		try {

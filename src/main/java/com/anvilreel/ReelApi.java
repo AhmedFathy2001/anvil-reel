@@ -150,8 +150,11 @@ class ReelApi {
 	Object[] events(JsonArray events) throws IOException { return events(events, false); }
 
 	/** backlog: moments clipped while signed out, sent later for their clips only. */
-	Object[] events(JsonArray events, boolean backlog) throws IOException {
-		var b = req("/api/plugin/event").post(RequestBody.create(JSON, obj("events", events).toString()));
+	Object[] events(JsonArray events, boolean backlog) throws IOException { return eventsAs(events, backlog, rsn, accountHash); }
+
+	/** As the character a kept clip is of (the site refuses one this login doesn't own). */
+	Object[] eventsAs(JsonArray events, boolean backlog, String rsn, String accountHash) throws IOException {
+		var b = reqAs("/api/plugin/event", rsn, accountHash).post(RequestBody.create(JSON, obj("events", events).toString()));
 		if (backlog) b.header("X-Reel-Backlog", "1");
 		return call(b.build());
 	}
@@ -171,10 +174,12 @@ class ReelApi {
 	int postClip(String name, byte[] data, String clipToken, boolean backlog) throws IOException { return (int) sendClip(name, data, clipToken, backlog)[0]; }
 
 	/** The same, with the reply: {status, body}. */
-	Object[] sendClip(String name, byte[] data, String clipToken, boolean backlog) throws IOException {
+	Object[] sendClip(String name, byte[] data, String clipToken, boolean backlog) throws IOException { return sendClipAs(name, data, clipToken, backlog, rsn, accountHash); }
+
+	Object[] sendClipAs(String name, byte[] data, String clipToken, boolean backlog, String rsn, String accountHash) throws IOException {
 		var body = new MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("payload_json", obj("token", clipToken).toString())
 			.addFormDataPart("file", name, RequestBody.create(MediaType.parse(ObsClips.TYPES.get(ObsClips.ext(name))), data)).build();
-		var b = req("/api/plugin/clip").post(body);
+		var b = reqAs("/api/plugin/clip", rsn, accountHash).post(body);
 		if (backlog) b.header("X-Reel-Backlog", "1");
 		return call(b.build());
 	}

@@ -119,8 +119,10 @@ public class ReelPlugin extends Plugin {
 	/** full: the site said its storage is full (507): uploads wait, said once until it takes one again. */
 	volatile boolean localOk = true, uploading, offered, full;
 	/** Upload pressed this sign-in: what this PC kept signed out may go up too. askedN: how many the last ask was about. */
-	volatile boolean consent;
+	volatile boolean consent, asking;
 	volatile int askedN;
+	/** Kept clips the site refused as another login's character: left for that login. */
+	final Set<LocalClips.Clip> clipsNotOurs = ConcurrentHashMap.newKeySet();
 	volatile long localBytes;
 	/** Sessions whose character this login can't upload for (another person's): left for another sign-in. */
 	final Set<Long> notOurs = ConcurrentHashMap.newKeySet();
@@ -321,6 +323,8 @@ public class ReelPlugin extends Plugin {
 			configManager.setConfiguration(ReelConfig.GROUP, "token", t);
 			fetchMe();
 			offered = consent = false;
+			notOurs.clear();
+			clipsNotOurs.clear();
 			offerPending();
 		});
 	}
@@ -662,7 +666,10 @@ public class ReelPlugin extends Plugin {
 			var key = token.substring(1);
 			var ev = orders.event(key);
 			var c = k.add(path, root, config.keepClips(), ev, ev == null ? null : Moments.caption(rsn, ev), false, now());
-			c.held = c.auto = true;
+			c.held = true;
+			c.owner = anvilId();
+			c.rsn = rsn;
+			c.hash = api.accountHash;
 			switch (orders.saved(key, c)) {
 				case DROP: k.forget(c); break;
 				case UPLOAD: upload(key); break;
@@ -673,6 +680,8 @@ public class ReelPlugin extends Plugin {
 		}
 		var e = local.remove(token);
 		var c = k.add(path, root, config.keepClips(), e, e == null ? null : Moments.caption(rsn, e), false, now());
+		c.rsn = rsn;
+		c.hash = api.accountHash;
 		var f = k.file(c);
 		if (f == null) {
 			warn(msg("clip.unreadable"));
@@ -943,7 +952,7 @@ public class ReelPlugin extends Plugin {
 		var raid = raidHere();
 		var who = rsn;
 		var hash = api.accountHash;
-		executor.execute(() -> saveLocal(w[0], 0, true, raid == null ? "" : raid, w[0], w[1], who, hash, false));
+		executor.execute(() -> saveLocal(w[0], 0, true, raid == null ? "" : raid, w[0], w[1], who, hash, null));
 	}
 
 	/** The recorder uploads only signed in, for this login's own character, with Clips on. */
@@ -980,6 +989,8 @@ public class ReelPlugin extends Plugin {
 			rsn = name;
 			api.rsn = name;
 			api.accountHash = "" + client.getAccountHash();
+			// Another account: what it has kept is asked about afresh, Upload never carried over.
+			offered = consent = false;
 			me = null;
 			sock.renew();
 			executor.execute(this::fetchMe);
@@ -1086,8 +1097,10 @@ public class ReelPlugin extends Plugin {
 	long recAt, recTo;
 	int recSeq;
 	String recRaid;
-	/** This session is kept on this PC (begun signed out, or while Anvil's recording was closed: recAuto, uploaded by itself). */
-	boolean recLocal, recAuto;
+	/** This session is kept on this PC (begun signed out, or while Anvil's recording was closed). */
+	boolean recLocal;
+	/** The Anvil sign-in a session kept on this PC was recorded under (null: signed out). */
+	String recOwner;
 	/** Stop pressed while recording on this PC: no recording here until Start. */
 	volatile boolean localStopped;
 	volatile Boolean recAsk;
@@ -1101,7 +1114,7 @@ public class ReelPlugin extends Plugin {
 			recSeq = 0;
 			recRaid = "";
 			recLocal = localOn();
-			recAuto = signedIn();
+			recOwner = signedIn() ? anvilId() : null;
 		}
 		if (recAt == 0 || on && t - recTo < 45_000) return;
 		var r = raidHere();
@@ -1115,8 +1128,8 @@ public class ReelPlugin extends Plugin {
 			var raid = recRaid;
 			var who = rsn;
 			var hash = api.accountHash;
-			boolean auto = recAuto;
-			executor.execute(() -> saveLocal(at, seq, last, raid, from + 1, t, who, hash, auto));
+			var owner = recOwner;
+			executor.execute(() -> saveLocal(at, seq, last, raid, from + 1, t, who, hash, owner));
 		} else if (!keptLive(living(), keptAt, t, !on)) executor.execute(() -> postReplay(tk, from + 1, t, true));
 		recTo = t;
 		if (!on) recAt = 0;
@@ -1309,14 +1322,14 @@ public class ReelPlugin extends Plugin {
 	}
 
 	/** Executor: a chunk of a session kept on this PC; a failed write (a full disk) stops recording here. */
-	void saveLocal(long at, int seq, boolean last, String raid, long from, long to, String who, String hash, boolean auto) {
+	void saveLocal(long at, int seq, boolean last, String raid, long from, long to, String who, String hash, String owner) {
 		var p = pending;
 		if (p == null) return;
 		try {
 			var gz = tape.cut(from, to, gson, true);
 			if (gz == null) return;
 			var a = tape.assets();
-			if (!p.write(at, seq, last, raid, from, to, who, hash, gz, a.get(0), a.get(1), now(), auto)) {
+			if (!p.write(at, seq, last, raid, from, to, who, hash, gz, a.get(0), a.get(1), now(), owner)) {
 				localOk = false;
 				warn("Couldn't save the recording on this PC (is the disk full?), so recording here stopped.");
 			}
@@ -1378,16 +1391,20 @@ public class ReelPlugin extends Plugin {
 		if (p == null || !signedIn() || me == null || closed()) return;
 		int n = 0;
 		long ms = 0;
-		for (var r : p.recordings()) if (!p.auto(r[0])) {
-			n++;
-			ms += r[1];
+		for (var r : p.recordings()) {
+			var h = p.who(r[0])[1];
+			if (here(h) && !mine(p.owner(r[0]), h)) {
+				n++;
+				ms += r[1];
+			}
 		}
-		int clips = k == null ? 0 : (int) k.waiting().stream().filter(c -> !c.auto).count();
+		int clips = k == null ? 0 : (int) k.waiting().stream().filter(c -> here(c.hash) && !mine(c.owner, c.hash) && !clipsNotOurs.contains(c)).count();
 		var pn = panel;
 		if (n + clips == 0 || consent) {
+			asking = false;
 			if (pn != null) pn.ask(null);
-		} else if (!offered || n + clips > askedN) {
-			offered = true;
+		} else if (!offered || n + clips > askedN || asking && n + clips != askedN) {
+			offered = asking = true;
 			askedN = n + clips;
 			if (pn != null) pn.ask(askLine(n, ms, clips));
 		}
@@ -1411,6 +1428,7 @@ public class ReelPlugin extends Plugin {
 
 	/** Keep on PC pressed: listed under Saved on this PC to export or delete; asked again next sign-in, or when more appear. */
 	void keepPending() {
+		asking = false;
 		var pn = panel;
 		if (pn != null) pn.ask(null);
 	}
@@ -1426,15 +1444,43 @@ public class ReelPlugin extends Plugin {
 		});
 	}
 
-	/** The oldest chunk this login may send now: its own character's, not still recording, and recorded signed in or let go by Upload. */
+	/**
+	 * The oldest chunk this login may send now: of the account logged in, not still recording, and either recorded
+	 * signed in by this very Anvil sign-in or let go by Upload.
+	 */
 	LocalTapes.Chunk nextChunk(LocalTapes p, List<LocalTapes.Chunk> all) {
-		for (var x : all) if (!notOurs.contains(x.recAt) && !(recLocal && recAt == x.recAt) && (consent || p.auto(x.recAt))) return x;
+		for (var x : all) {
+			if (notOurs.contains(x.recAt) || recLocal && recAt == x.recAt) continue;
+			var h = p.who(x.recAt)[1];
+			if (here(h) && (consent || mine(p.owner(x.recAt), h))) return x;
+		}
 		return null;
 	}
 
 	LocalClips.Clip nextClip(LocalClips k) {
-		for (var c : k.waiting()) if (consent || c.auto) return c;
+		for (var c : k.waiting()) if (!clipsNotOurs.contains(c) && here(c.hash) && (consent || mine(c.owner, c.hash))) return c;
 		return null;
+	}
+
+	/** Of the game account logged in now (one kept without a hash: the site judges its name). */
+	boolean here(String hash) { return empty(hash) || hash.equals(api.accountHash); }
+
+	/** Goes up without asking: saved signed in by this same Anvil sign-in, of the game account logged in now. */
+	boolean mine(String owner, String hash) { return owner != null && owner.equals(anvilId()) && !empty(hash) && hash.equals(api.accountHash); }
+
+	/** This Anvil sign-in, as kept beside what it saved: a hash of its token (the token itself never goes to disk there). */
+	String anvilId() { return idOf(api == null ? null : api.token); }
+
+	static String idOf(String token) {
+		if (empty(token)) return null;
+		try {
+			var d = java.security.MessageDigest.getInstance("SHA-256").digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			var b = new StringBuilder();
+			for (int i = 0; i < 12; i++) b.append(String.format("%02x", d[i]));
+			return b.toString();
+		} catch (java.security.NoSuchAlgorithmException e) {
+			return null;
+		}
 	}
 
 	void startUpload() {
@@ -1484,6 +1530,7 @@ public class ReelPlugin extends Plugin {
 				}
 			} else {
 				var who = p.who(c.recAt);
+				if (empty(who[0])) who[0] = api.rsn;
 				var gz = LocalTapes.read(c.file);
 				var a = api.call(api.reqAs("/api/plugin/replay", who[0], who[1]).header("X-Replay-Token", c.token(LocalTapes.lastHeld(all, c))).header("X-Replay-Backlog", "1")
 					.post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/gzip"), gz)).build());
@@ -1507,7 +1554,7 @@ public class ReelPlugin extends Plugin {
 					c.file.deleteIfExists();
 					upGap = Math.max(15_000, upGap * 9 / 10);
 				} else if (code == 409 && err.contains("recording_off")) wait = 3_600_000; // recording closed on Anvil: kept, asked again later
-				else if (code == 409 && err.contains("character")) notOurs.add(c.recAt);
+				else if (code == 409 && err.contains("character") || code == 403) notOurs.add(c.recAt);
 				else if (code == 400 || code == 409 || code == 410 || code == 413) c.file.deleteIfExists();
 				else if (code == 429 && err.contains("today")) wait = 3_600_000;
 				else {
@@ -1540,8 +1587,14 @@ public class ReelPlugin extends Plugin {
 		if (!e.has("at")) e.addProperty("at", java.time.Instant.ofEpochMilli(c.at).toString());
 		var ev = new JsonArray();
 		ev.add(e);
-		var a = api.events(ev, true);
+		// As the character it is of: the site refuses (403) one this login doesn't own, and it stays for that login.
+		var as = new String[]{empty(c.rsn) ? api.rsn : c.rsn, empty(c.rsn) ? api.accountHash : c.hash};
+		var a = api.eventsAs(ev, true, as[0], as[1]);
 		if (recordingOff(a)) return false;
+		if ((int) a[0] == 403) {
+			clipsNotOurs.add(c);
+			return false;
+		}
 		String token = null;
 		if ((int) a[0] == 200) for (var el : arr((JsonObject) a[1], "clips")) {
 			var o = el.getAsJsonObject();
@@ -1559,9 +1612,13 @@ public class ReelPlugin extends Plugin {
 			k.uploaded(c);
 			return false;
 		}
-		var sent = api.sendClip(f.getFileName(), bytes, token, true);
+		var sent = api.sendClipAs(f.getFileName(), bytes, token, true, as[0], as[1]);
 		if (recordingOff(sent)) return false;
 		int code = (int) sent[0];
+		if (code == 403) {
+			clipsNotOurs.add(c);
+			return false;
+		}
 		if (code == 507) {
 			storageFull();
 			return false;
