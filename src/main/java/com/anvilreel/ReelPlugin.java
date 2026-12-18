@@ -513,6 +513,9 @@ public class ReelPlugin extends Plugin {
 	void onChatMessage(ChatMessage e) {
 		var plain = Text.removeTags(e.getMessage());
 		if (recorderOn()) tape.chat(e.getType(), SceneTape.name(e.getName()), e.getMessage(), e.getMessageNode() == null ? -1 : e.getMessageNode().getId(), sender(e), rankIcon(e));
+		// Kept while not recording too: a recording or stream started later still knows when CoX QoL's timer began.
+		// Private messages never move it (the plugin reads them too, but whether one was said isn't sent).
+		if (e.getType() != ChatMessageType.PRIVATECHAT && e.getType() != ChatMessageType.MODPRIVATECHAT && e.getType() != ChatMessageType.PRIVATECHATOUT) tape.coxTimer(e.getMessageNode() == null ? e.getMessage() : e.getMessageNode().getValue());
 		switch (e.getType()) {
 			case GAMEMESSAGE:
 			case SPAM:

@@ -187,7 +187,14 @@ public class HudFieldsTest {
 		assertEquals("on", on.get("timersCaKat"));
 		assertEquals("false", on.get("timersCaKat.showYamaSplits"));
 		assertEquals("50", on.get("timersCaKat.displayTicksRemaining"));
-		assertFalse(on.containsKey("timersCaKat.dukeShow"));
+		// Every boss's Show and the splits' settings the site draws by; nothing else of the group.
+		assertEquals("true", on.get("timersCaKat.dukeShow"));
+		var more = groups(new HashMap<>(Map.of("timersCaKat.maggotkingShow", "false", "timersCaKat.araxxorStop", "NEVER", "timersCaKat.prepTime", "ON_DEATH", "timersCaKat.hueycoatl", "false", "timersCaKat.timerType", "TIMER")));
+		assertEquals("false", more.get("timersCaKat.maggotkingShow"));
+		assertEquals("NEVER", more.get("timersCaKat.araxxorStop"));
+		assertEquals("ON_DEATH", more.get("timersCaKat.prepTime"));
+		assertEquals("false", more.get("timersCaKat.hueycoatl"));
+		assertFalse(more.containsKey("timersCaKat.timerType"));
 		assertFalse("switched off", groups(new HashMap<>(Map.of("timersCaKat.yamaShow", "true", "runelite.timerscaplugin", "false"))).containsKey("timersCaKat"));
 		assertTrue(SceneTape.RUNELITE_KEYS.matcher("timerscaplugin").matches());
 		assertTrue(SceneTape.DRAWN_HUB.contains("timers-ca"));
@@ -326,5 +333,24 @@ public class HudFieldsTest {
 	@Test public void chatKeepsColourAndIconTagsOnly() {
 		assertEquals("<col=ff0000>Red</col> <img=2>Iron us", SceneTape.tags("<col=ff0000>Red</col> <img=2>Iron <u=000000>u</u><shad=0>s</shad>"));
 		assertEquals("plain", SceneTape.tags("<b>plain</b><br>"));
+	}
+
+	@Test public void coxQolTimerMessagesAreKeptAsAFactNotALine() {
+		var t = new SceneTape();
+		t.coxTimer("<col=ef20ff>Inviting party...</col>");
+		assertEquals(1, t.cxtSaid);
+		t.coxTimer("Some chatter");
+		assertEquals("other lines leave it", 1, t.cxtSaid);
+		t.coxTimer("Bob decided to start the raid without you. Sorry.");
+		assertEquals(0, t.cxtSaid);
+		t.coxTimer("Your party has entered the dungeons! Come and join them now.");
+		assertEquals(1, t.cxtSaid);
+		t.coxTimer("<col=ef20ff>The raid has begun!</col>");
+		assertEquals(0, t.cxtSaid);
+		// Folded like any HUD field, so a key frame carries the last one.
+		Map<String, Object> st = new HashMap<>();
+		SceneTape.into(st, new Object[]{0L, 0, null, null, null, new HashMap<>(Map.of("cxt", new long[]{5L, 1})), 0});
+		SceneTape.into(st, new Object[]{1L, 0, null, null, null, new HashMap<>(Map.of("inv", new int[0])), 0});
+		assertArrayEquals(new long[]{5L, 1}, (long[]) st.get("cxt"));
 	}
 }

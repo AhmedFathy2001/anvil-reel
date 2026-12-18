@@ -292,6 +292,9 @@ class SceneTape {
 		for (var e : held.entrySet()) if (ichAt == null || !e.getValue().equals(ichAt.get(e.getKey()))) { ich.add(e.getKey()); ich.add(e.getValue()); }
 		ichAt = held;
 		if (!ich.isEmpty()) d.put("ich", ich);
+		// CoX QoL's instance timer: when the last message that starts or stops it came (see coxTimer).
+		if (cxtSaid >= 0) { cxt = new long[]{now, cxtSaid}; cxtSaid = -1; }
+		if (cxt != null) d.putAll(diff(Map.of("cxt", cxt)));
 		// This tick's events, those there were.
 		Map.of("gfx", gfx, "chat", chat, "click", clicks, "mv", mv, "af", af, "wf", wf, "ix", ix, "snd", snd, "xp", g, "la", la()).forEach((k, v) -> { if (!v.isEmpty()) d.put(k, v); });
 		drawn(c);
@@ -432,6 +435,14 @@ class SceneTape {
 
 	/** A chat line as it showed. */
 	synchronized void chat(ChatMessageType t, String name, String text) { chat(t, name, text, -1); }
+
+	/** A chat message's text as CoX QoL reads it (Text.standardize): whether it starts or stops its instance timer (cxt). */
+	synchronized void coxTimer(String text) {
+		if (text == null) return;
+		var m = net.runelite.client.util.Text.standardize(text);
+		if (m.equals("you have been kicked from the channel.") || m.contains("decided to start the raid without you. sorry.") || m.equals("you are no longer eligible to lead the party.") || m.equals("the raid has begun!")) cxtSaid = 0;
+		else if (m.equals("inviting party...") || m.equals("your party has entered the dungeons! come and join them now.")) cxtSaid = 1;
+	}
 
 	/** id: the message's node id, so Chat Filter's verdict on it ({@link #shown}) can follow. */
 	synchronized void chat(ChatMessageType t, String name, String text, int id) { chat(t, name, text, id, null); }
@@ -743,7 +754,7 @@ class SceneTape {
 		"interacthighlight", "borderWidth|npcAttackHighlightColor|npcAttackHoverHighlightColor|npcHoverHighlightColor|npcInteractHighlightColor|npcShowHover|npcShowInteract|outlineFeather",
 		"inventorytags", "fillOpacity|showTagFill|showTagOutline|showTagUnderline|tag_\\d{1,6}",
 		"timestamp", "format|opaqueTimestamp|transparentTimestamp",
-		"timersCaKat", "displayTicksRemaining|(yama|leviathan|hespori|amoxliatl)Show|showYamaSplits|showMinionSplits",
+		"timersCaKat", "displayTicksRemaining|(duke|leviathan|vardorvis|whisperer|muspah|zulrah|vorkath|hespori|grotesque|hydra|hueycoatl|yama|amoxliatl|araxxor|maggotking|titans|madangel)Show|showYamaSplits|showMinionSplits|showDukeTicksToRespawn|dukeTime|prepTime|hueycoatl|araxxorStop|maggotKingInstanceKills|maggotKingExpectedKillTime|maggotCaKills",
 		"clanchat", "joinLeaveTimeout|clanChatShowJoinLeave",
 		"itemstat", "consumableStats|relative|absolute|theoretical|colorBetterUncapped|colorBetterSomecapped|colorBetterCapped|colorNoChange|colorWorse",
 		"itemCharge", "lowWarning|lowWarningColor|veryLowWarning|veryLowWarningColor|show\\w{1,40}(Charges|Count|Doses)|amuletOfBounty|amuletOfChemistry|bindingNecklace|bloodEssence|braceletOfClay|braceletOfSlaughter|chronicle|dodgyNecklace|expeditiousBracelet|explorerRing|ringOfForging",
@@ -876,6 +887,15 @@ class SceneTape {
 	int[] xa;
 	/** Item Charges Improved's charges as read with the settings (ichNow), and as last sent (ichAt; null: send them all). */
 	volatile Map<String, Integer> ichNow;
+	/**
+	 * cxt [ms, running]: the tick (its frame's ms) of the last chat message CoX QoL starts its instance timer on (1:
+	 * "Inviting party...", "Your party has entered the dungeons! ...") or stops it on (0: the raid begun, kicked, the
+	 * raid started without you, no longer the leader). Only that fact, never the line (one names the party's leader).
+	 * Sent when it changes, so a key frame carries it: a replay or live join that starts after the message still
+	 * counts the timer (the site's overlays/hubx/coxQol). Its 5, 4..0, 3..0 count is the plugin's, worked out there.
+	 */
+	long[] cxt;
+	int cxtSaid = -1;
 	Map<String, Integer> ichAt;
 
 	/** The most charge keys sent (the plugin knows a few hundred items). */
