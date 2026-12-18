@@ -22,6 +22,7 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.*;
+import net.runelite.client.game.ChatIconManager;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.plugins.*;
@@ -59,6 +60,7 @@ public class ReelPlugin extends Plugin {
 	@Inject InfoBoxManager infoBoxes;
 	@Inject ClientToolbar clientToolbar;
 	@Inject ItemManager itemManager;
+	@Inject ChatIconManager chatIcons;
 	@Inject net.runelite.client.party.PartyService partyService;
 	@Inject net.runelite.client.game.NpcUtil npcUtil;
 	@Inject net.runelite.client.party.WSClient wsClient;
@@ -492,10 +494,25 @@ public class ReelPlugin extends Plugin {
 		return ch == null ? s : ch.getName();
 	}
 
+	/**
+	 * The clan rank icon the chat box draws before a clan (or guest clan) chat line's sender: the game draws it as a graphic of
+	 * its own, not in the name's text, so it is sent as RuneLite numbers its clan title icons ("<img=n>"); null when unknown.
+	 */
+	String rankIcon(ChatMessage e) {
+		boolean clan = e.getType() == ChatMessageType.CLAN_CHAT, guest = e.getType() == ChatMessageType.CLAN_GUEST_CHAT;
+		if (!clan && !guest || e.getName() == null) return null;
+		var ch = clan ? client.getClanChannel() : client.getGuestClanChannel();
+		var set = clan ? client.getClanSettings() : client.getGuestClanSettings();
+		var m = ch == null ? null : ch.findMember(Text.removeTags(e.getName()).replace('\u00a0', ' '));
+		var title = m == null || m.getRank() == null || set == null ? null : set.titleForRank(m.getRank());
+		int n = title == null ? -1 : chatIcons.getIconNumber(title);
+		return n < 0 ? null : "<img=" + n + ">";
+	}
+
 	@Subscribe
 	void onChatMessage(ChatMessage e) {
 		var plain = Text.removeTags(e.getMessage());
-		if (recorderOn()) tape.chat(e.getType(), SceneTape.name(e.getName()), e.getMessage(), e.getMessageNode() == null ? -1 : e.getMessageNode().getId(), sender(e));
+		if (recorderOn()) tape.chat(e.getType(), SceneTape.name(e.getName()), e.getMessage(), e.getMessageNode() == null ? -1 : e.getMessageNode().getId(), sender(e), rankIcon(e));
 		switch (e.getType()) {
 			case GAMEMESSAGE:
 			case SPAM:

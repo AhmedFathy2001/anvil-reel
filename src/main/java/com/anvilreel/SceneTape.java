@@ -440,7 +440,10 @@ class SceneTape {
 	 * sender: the channel a friends chat or clan line came in on ("My Clan"), drawn before it as the client draws
 	 * "[My Clan]": an additive 5th element (the 4th is left null; the site keeps a carried line's time there).
 	 */
-	synchronized void chat(ChatMessageType t, String name, String text, int id, String sender) {
+	synchronized void chat(ChatMessageType t, String name, String text, int id, String sender) { chat(t, name, text, id, sender, null); }
+
+	/** icon: the sender's clan rank icon ("<img=n>"), put before the name as the chat box draws it (and kept when the name is read again, coloured). */
+	synchronized void chat(ChatMessageType t, String name, String text, int id, String sender, String icon) {
 		var kind = kind(t);
 		// A private message's words come back as RuneLite's notification line ("Name: message", Chat Notifications' notify
 		// on private message): kept as private too, so a stream that hides private messages never shows them that way.
@@ -449,7 +452,9 @@ class SceneTape {
 		// Private messages only while the person shows them somewhere (live or recordings); never what they're typing.
 		if ("private".equals(kind) && !liveKinds.contains("private") && !recKinds.contains("private") || t == ChatMessageType.CONSOLE && text != null && text.startsWith(LiveChat.MARK)) return;
 		var ch = sender == null ? "" : tags(sender).replaceAll("<[^>]*>", "").trim();
+		if (icon != null && name != null) name = withIcon(icon, name);
 		var line = ch.isEmpty() ? new Object[]{t.getType(), name, chatText(text)} : new Object[]{t.getType(), name, chatText(text), null, ch.length() > 40 ? ch.substring(0, 40) : ch};
+		if (icon != null) rankIcons.put(line, icon);
 		lineKinds.put(line, kind);
 		if (id >= 0) { byId.put(id, line); toColour.put(id, line); }
 		toDraw.put(line, new int[1]);
@@ -481,9 +486,15 @@ class SceneTape {
 	/** name: the sender as the chat box draws it then (its rank and account icons, <img=n>, once the plugins have added them). */
 	synchronized void coloured(int id, String text, String name) {
 		var line = toColour.remove(id);
-		if (line != null && line[2] != null && text != null) line[2] = kept((String) line[2], chatText(text));
-		if (line != null && name != null && !name.isEmpty()) line[1] = name(name);
+		if (line != null && line[2] != null && text != null) line[2] = kept((String) line[2], broadcast(line) ? tail((String) line[2], chatText(text)) : chatText(text));
+		if (line != null && name != null && !name.isEmpty()) line[1] = rankIcons.containsKey(line) ? withIcon(rankIcons.get(line), name(name)) : name(name);
 	}
+
+	/** Clan chat lines' sender rank icons (by identity). */
+	final Map<Object[], String> rankIcons = Collections.synchronizedMap(new WeakHashMap<>());
+
+	/** The rank icon before a name, unless the name already has an icon. */
+	static String withIcon(String icon, String name) { return name.contains("<img=") ? name : icon + name; }
 
 	/** A sender's name: its icons (<img=n>) and the name, nothing else (no colour, at most 64 characters). */
 	static String name(String s) {
@@ -509,6 +520,25 @@ class SceneTape {
 		return now.substring(0, slot.start()) + "(" + p.group(1) + " coins)" + now.substring(slot.end());
 	}
 
+	/**
+	 * A clan broadcast reaches Chat Filter and the colouring with its last words not yet written in ("Fruitytu has completed a
+	 * quest: ", the quest's name missing): the words the line came with go back after it. Only when what they saw is the start
+	 * of the line, word for word, and stops short (a censored or masked word is never put back); every other difference stays theirs.
+	 */
+	static String tail(String was, String now) {
+		if (was == null || now == null) return now;
+		var at = new int[was.length() + 1];
+		var vw = vis(was, at);
+		var vn = vis(now, null).strip();
+		// What they saw may start with an icon and a space the line came without ("<img=2> Fruitytu ...").
+		int lead = vw.length() - vw.stripLeading().length();
+		if (vn.isEmpty() || vw.length() <= lead + vn.length() || !vw.startsWith(vn, lead) || vw.substring(lead + vn.length()).isBlank()) return now;
+		return now.stripTrailing() + was.substring(at[lead + vn.length() - 1] + 1);
+	}
+
+	/** Clan broadcasts (the clan's and a guest clan's notices): the lines whose last words come late (tail). */
+	static boolean broadcast(Object[] line) { return Integer.valueOf(ChatMessageType.CLAN_MESSAGE.getType()).equals(line[0]) || Integer.valueOf(ChatMessageType.CLAN_GUEST_MESSAGE.getType()).equals(line[0]); }
+
 	/** Chat lines by node id, until the chat box first colours them. */
 	final Map<Integer, Object[]> toColour = new LinkedHashMap<Integer, Object[]>() {
 		@Override protected boolean removeEldestEntry(Map.Entry<Integer, Object[]> e) { return size() > 200; }
@@ -517,7 +547,7 @@ class SceneTape {
 	/** A recorded line as the chat box shows it, once Chat Filter (or any plugin) has run: censored, or removed (gone). The first verdict counts. */
 	synchronized void shown(int id, String text, boolean gone) {
 		var line = byId.remove(id);
-		if (line != null) line[2] = gone ? null : chatText(text);
+		if (line != null) line[2] = gone ? null : broadcast(line) ? tail((String) line[2], chatText(text)) : chatText(text);
 	}
 
 	/** Chat lines by node id, until the chat box first draws them. */

@@ -46,6 +46,34 @@ public class ChatLookTest {
 		assertEquals("no slot: as drawn", "a drop (coins!)", SceneTape.kept("a drop (2,000 coins)", "a drop (coins!)"));
 	}
 
+	/** A quest broadcast reaches the filter and the colouring before its quest's name is written in: the name goes back after. */
+	@Test public void aQuestBroadcastKeepsItsQuestName() {
+		var t = new SceneTape();
+		var raw = "Fruitytu has completed a quest: <col=0a1e8c>The Writing's on the Wall</col>";
+		t.chat(ChatMessageType.CLAN_MESSAGE, "", raw, 9, "The AFK Spot");
+		t.shown(9, "Fruitytu has completed a quest: ", false);
+		t.coloured(9, "<img=2> Fruitytu has completed a quest: ", "");
+		assertEquals("<img=2> " + raw, t.chat.get(0)[2]);
+		// Not a broadcast, or not the start of the line word for word: as they saw it.
+		t.chat(ChatMessageType.PUBLICCHAT, "A", "hello there friend", 10);
+		t.shown(10, "hello there", false);
+		assertEquals("hello there", t.chat.get(1)[2]);
+		assertEquals("x ****", SceneTape.tail("x badword y", "x ****"));
+		assertEquals("same", SceneTape.tail("same", "same"));
+	}
+
+	/** A clan chat line's sender with the clan rank icon the chat box draws before it, kept when the name is read again. */
+	@Test public void aClanLineCarriesItsSendersRankIcon() {
+		var t = new SceneTape();
+		t.chat(ChatMessageType.CLAN_CHAT, "Yakatak", "Omg wc", 11, "The AFK Spot", "<img=72>");
+		assertEquals("<img=72>Yakatak", t.chat.get(0)[1]);
+		t.coloured(11, "Omg wc", "Yakatak");
+		assertEquals("<img=72>Yakatak", t.chat.get(0)[1]);
+		t.chat(ChatMessageType.CLAN_CHAT, "Alice", "gz", 12, "The AFK Spot", "<img=72>");
+		t.coloured(12, "gz", "<img=46>Alice");
+		assertEquals("a name with its own icon keeps it", "<img=46>Alice", t.chat.get(1)[1]);
+	}
+
 	/** Chat Filter's verdict always wins: never a word, number or world put back. */
 	@Test public void chatFilterIsNeverUndone() {
 		var t = new SceneTape();
