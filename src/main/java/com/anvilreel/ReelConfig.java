@@ -76,8 +76,8 @@ public interface ReelConfig extends Config {
 
 	// ---- Without an Anvil account ----
 
-	@ConfigItem(keyName = "localRecord", name = "Record replays", description = "Records your play as replays kept only on this PC. Nothing is sent anywhere. Sign in later to upload them to Anvil, or delete them.", position = 1, section = local)
-	default boolean localRecord() { return true; }
+	@ConfigItem(keyName = "localRecord", name = "Record replays", description = "Records everything you play, all the time, as replays kept only on this PC. Off: only the moments you clip are kept (the seconds around each). Nothing is sent anywhere. Once you sign in, Reel asks before uploading any of them.", position = 1, section = local)
+	default boolean localRecord() { return false; }
 
 	@ConfigItem(keyName = "webhook", name = "Discord webhook URL", description = "Posts your OBS clips to a Discord channel. In Discord: Server Settings, Integrations, Webhooks, New Webhook, Copy Webhook URL, then paste it here.", position = 2, section = local, secret = true)
 	default String webhook() { return ""; }

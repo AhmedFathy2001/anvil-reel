@@ -35,7 +35,7 @@ public class RecordingClosedTest {
 		p.me = cfg("{\"mine\":true,\"replays\":" + open + ",\"recording\":" + open + "}");
 		p.pending = new LocalTapes(Filepath.Unchecked.getRooted(tmp.getRoot().toPath()).join("pending"), 1 << 30);
 		long at = System.currentTimeMillis() - 100_000;
-		assertTrue(p.pending.write(at, 0, true, "", at, at + 45_000, "Zezima", "123", new byte[]{1, 2, 3}, Map.of(), Map.of(), System.currentTimeMillis()));
+		assertTrue(p.pending.write(at, 0, true, "", at, at + 45_000, "Zezima", "123", new byte[]{1, 2, 3}, Map.of(), Map.of(), System.currentTimeMillis(), true));
 		return p;
 	}
 
@@ -95,6 +95,7 @@ public class RecordingClosedTest {
 		p.kept = new LocalClips(Filepath.Unchecked.getRooted(tmp.getRoot().toPath().resolve("clips")), new Gson(), 1L << 40, 100);
 		var c = p.kept.add(obs.resolve("clip.mp4").toString(), obs.toString(), false, cfg("{\"kind\":\"pet\"}"), "Pet", false, System.currentTimeMillis());
 		assertNotNull(c);
+		c.auto = true;
 		// The moment is answered with recording off: kept, nothing marked uploaded.
 		code = 409;
 		body = "{\"error\":\"recording_off\",\"recording\":false}";

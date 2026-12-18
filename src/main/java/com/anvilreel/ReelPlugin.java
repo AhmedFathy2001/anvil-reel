@@ -38,8 +38,9 @@ import okhttp3.OkHttpClient;
  *
  * Signed in, every setting comes from the site (GET /api/reel/config) and Reel only reports what
  * happened (POST /api/plugin/event): the site answers which clips to save and when, and sends orders of
- * its own over the push socket. Not signed in, Reel records and sends nothing: OBS clips of the moments
- * ticked in its settings go to the player's own Discord webhook, and nowhere else.
+ * its own over the push socket. Not signed in, Reel sends nothing to Anvil: OBS clips of the moments
+ * ticked in its settings go to the player's own Discord webhook, and those moments' replays (or, with
+ * Record replays, everything) are kept on this PC, uploaded only when the player presses Upload once signed in.
  */
 @Slf4j
 @PluginDescriptor(name = "Anvil Reel", description = "Replays, clips and live for Anvil: players, streamers and clans", tags = {"anvil", "replay", "clips", "obs", "live", "stream", "clan", "tracking"}, internalName = "anvil-reel")
@@ -117,6 +118,9 @@ public class ReelPlugin extends Plugin {
 	volatile LocalClips kept;
 	/** full: the site said its storage is full (507): uploads wait, said once until it takes one again. */
 	volatile boolean localOk = true, uploading, offered, full;
+	/** Upload pressed this sign-in: what this PC kept signed out may go up too. askedN: how many the last ask was about. */
+	volatile boolean consent;
+	volatile int askedN;
 	volatile long localBytes;
 	/** Sessions whose character this login can't upload for (another person's): left for another sign-in. */
 	final Set<Long> notOurs = ConcurrentHashMap.newKeySet();
@@ -316,7 +320,7 @@ public class ReelPlugin extends Plugin {
 			api.token = t;
 			configManager.setConfiguration(ReelConfig.GROUP, "token", t);
 			fetchMe();
-			offered = false;
+			offered = consent = false;
 			offerPending();
 		});
 	}
@@ -329,6 +333,9 @@ public class ReelPlugin extends Plugin {
 		letGo(orders.unansweredAll());
 		synchronized (outbox) { outbox.clear(); }
 		sock.want(false);
+		offered = consent = false;
+		var pn = panel;
+		if (pn != null) pn.ask(null);
 		status = "Signed out.";
 		show();
 	}
@@ -357,7 +364,7 @@ public class ReelPlugin extends Plugin {
 			if (shut) uploading = false;
 			// Open again: what this PC kept meanwhile is offered once more. Never before the site has said.
 			if (wasShut && !shut) offered = false;
-			if (!shut && !offered) executor.schedule(this::offerPending, 2, SECONDS);
+			if (!shut) executor.schedule(this::offerPending, 2, SECONDS);
 			status = shut ? "Signed in. Recording isn't open yet. Anvil is still finishing it" + (config.localRecord() ? "; replays still save on this PC." : ".")
 				: !bool(c, "mine") ? "Signed in. This character isn't on your Anvil account, so Reel records nothing for it."
 				: !bool(c, "replays") ? "Signed in. Turn Clips on in your Anvil settings (Posts and alerts, Clips) to record and clip." : "Signed in. Settings come from your Anvil settings.";
@@ -618,6 +625,14 @@ public class ReelPlugin extends Plugin {
 
 	/** Not signed in: OBS saves after {@code afterMs}, and the clip goes to the player's webhook with this caption. */
 	void localClip(JsonObject e, long afterMs) {
+		// Its replay on this PC too, unless everything is being recorded here already.
+		if (!(recAt != 0 && recLocal)) {
+			try {
+				win.add(java.time.Instant.parse(str(e, "at")).toEpochMilli());
+			} catch (RuntimeException x) {
+				win.add(now());
+			}
+		}
 		var t = "~" + localSeq.incrementAndGet();
 		local.put(t, e);
 		sharedExec.schedule(() -> { if (!tape.hid()) obs.save(t); }, afterMs, MILLISECONDS);
@@ -647,7 +662,7 @@ public class ReelPlugin extends Plugin {
 			var key = token.substring(1);
 			var ev = orders.event(key);
 			var c = k.add(path, root, config.keepClips(), ev, ev == null ? null : Moments.caption(rsn, ev), false, now());
-			c.held = true;
+			c.held = c.auto = true;
 			switch (orders.saved(key, c)) {
 				case DROP: k.forget(c); break;
 				case UPLOAD: upload(key); break;
@@ -912,12 +927,24 @@ public class ReelPlugin extends Plugin {
 
 	// ---- The scene recorder: session, live, clips' replays ----
 
-	/** Not signed in: recording on this PC (its own switch), until a write fails (a full disk). */
-	/** Kept on this PC: signed out, or signed in while Anvil's recording isn't open. */
+	/** Record replays: everything kept on this PC, signed out or while Anvil's recording isn't open, until a write fails (a full disk). */
 	boolean localOn() { return (!signedIn() || closed()) && config.localRecord() && localOk && pending != null; }
 
-	/** The recorder runs signed in (tapeOn) or on this PC (localOn). */
-	boolean recorderOn() { return tapeOn() || localOn(); }
+	/** The recorder runs signed in (tapeOn), recording on this PC (localOn), or signed out as the last minute in memory for moments (win). */
+	boolean recorderOn() { return tapeOn() || localOn() || !signedIn() && pending != null; }
+
+	/** Signed out: the moments' windows still to save on this PC (client thread). */
+	final LocalTapes.Window win = new LocalTapes.Window();
+
+	/** A moment window due: onto this PC as a recording of its own, waiting for Upload like any signed-out one. */
+	void winSave(long now) {
+		var w = win.due(now);
+		if (w == null) return;
+		var raid = raidHere();
+		var who = rsn;
+		var hash = api.accountHash;
+		executor.execute(() -> saveLocal(w[0], 0, true, raid == null ? "" : raid, w[0], w[1], who, hash, false));
+	}
 
 	/** The recorder uploads only signed in, for this login's own character, with Clips on. */
 	/** The site's recording module is closed for this person (`recording: false`; a site without the flag is open). */
@@ -959,8 +986,8 @@ public class ReelPlugin extends Plugin {
 		}
 		var on = recorderOn() && loggedIn();
 		if (on) {
-			// In a party with none yet: make one and tell the party (recording only, so a party never hears of Reel otherwise).
-			if (tape.nonce == null && partyService.isInParty()) {
+			// In a party with none yet: make one and tell the party (recording only, never for the moments-only minute, so a party never hears of Reel otherwise).
+			if (tape.nonce == null && (tapeOn() || localOn()) && partyService.isInParty()) {
 				var b = new byte[16];
 				new java.security.SecureRandom().nextBytes(b);
 				var n = new StringBuilder();
@@ -972,12 +999,13 @@ public class ReelPlugin extends Plugin {
 		// Signed in or out mid-session: that session ends, the next starts the other way.
 		boolean local = localOn();
 		if (recAt != 0 && recLocal != local) rec(false);
-		rec(on && (local ? !localStopped : recWanted()));
+		rec(on && (local ? !localStopped : tapeOn() && recWanted()));
 		// Paused (logged out, hopping): the pause beat keeps the stream, never a tick.
 		if (liveOut == 0) live(tapeOn() && loggedIn() && liveWanted());
 		recBox();
-		if (!on && liveOut == 0) tape.clear();
 		moments();
+		winSave(now());
+		if (!on && liveOut == 0) tape.clear();
 	}
 
 	@Subscribe
@@ -989,6 +1017,7 @@ public class ReelPlugin extends Plugin {
 		if (gs == GameState.LOGIN_SCREEN) {
 			askObs();
 			rec(false);
+			winSave(Long.MAX_VALUE);
 		}
 		// Logged out or hopping while live: a pause, not the end (liveBeat keeps it, liveBack resumes it).
 		if (gs == GameState.LOGIN_SCREEN || gs == GameState.CONNECTION_LOST) livePause(SceneTape.PAUSE_OUT, now());
@@ -1057,8 +1086,8 @@ public class ReelPlugin extends Plugin {
 	long recAt, recTo;
 	int recSeq;
 	String recRaid;
-	/** This session is kept on this PC (begun signed out). */
-	boolean recLocal;
+	/** This session is kept on this PC (begun signed out, or while Anvil's recording was closed: recAuto, uploaded by itself). */
+	boolean recLocal, recAuto;
 	/** Stop pressed while recording on this PC: no recording here until Start. */
 	volatile boolean localStopped;
 	volatile Boolean recAsk;
@@ -1072,6 +1101,7 @@ public class ReelPlugin extends Plugin {
 			recSeq = 0;
 			recRaid = "";
 			recLocal = localOn();
+			recAuto = signedIn();
 		}
 		if (recAt == 0 || on && t - recTo < 45_000) return;
 		var r = raidHere();
@@ -1085,7 +1115,8 @@ public class ReelPlugin extends Plugin {
 			var raid = recRaid;
 			var who = rsn;
 			var hash = api.accountHash;
-			executor.execute(() -> saveLocal(at, seq, last, raid, from + 1, t, who, hash));
+			boolean auto = recAuto;
+			executor.execute(() -> saveLocal(at, seq, last, raid, from + 1, t, who, hash, auto));
 		} else if (!keptLive(living(), keptAt, t, !on)) executor.execute(() -> postReplay(tk, from + 1, t, true));
 		recTo = t;
 		if (!on) recAt = 0;
@@ -1277,15 +1308,15 @@ public class ReelPlugin extends Plugin {
 		}
 	}
 
-	/** Executor: a chunk of a session begun signed out, onto this PC; a failed write (a full disk) stops recording here. */
-	void saveLocal(long at, int seq, boolean last, String raid, long from, long to, String who, String hash) {
+	/** Executor: a chunk of a session kept on this PC; a failed write (a full disk) stops recording here. */
+	void saveLocal(long at, int seq, boolean last, String raid, long from, long to, String who, String hash, boolean auto) {
 		var p = pending;
 		if (p == null) return;
 		try {
 			var gz = tape.cut(from, to, gson, true);
 			if (gz == null) return;
 			var a = tape.assets();
-			if (!p.write(at, seq, last, raid, from, to, who, hash, gz, a.get(0), a.get(1), now())) {
+			if (!p.write(at, seq, last, raid, from, to, who, hash, gz, a.get(0), a.get(1), now(), auto)) {
 				localOk = false;
 				warn("Couldn't save the recording on this PC (is the disk full?), so recording here stopped.");
 			}
@@ -1337,29 +1368,73 @@ public class ReelPlugin extends Plugin {
 		});
 	}
 
-	/** Signed in with recordings or clips held on this PC: upload them or delete them (once a run). */
+	/**
+	 * Signed in: what this PC kept signed out (recordings, moments, OBS clips) is asked about in the Me tab, once a
+	 * sign-in and again when more appear, and goes up only after Upload. What was recorded signed in goes up by itself.
+	 */
 	void offerPending() {
 		var p = pending;
 		var k = kept;
-		if (p == null || !signedIn() || me == null || closed() || offered || uploading) return;
-		var hours = p.hours();
-		int clips = k == null ? 0 : k.waiting().size();
-		if (p.chunks().isEmpty() && clips == 0) return;
-		offered = true;
-		var h = hours < 1 ? String.format("%.0f minutes", Math.max(1, hours * 60)) : String.format("%.1f hours", hours);
-		var what = (hours > 0 ? h + " of replays" : "") + (hours > 0 && clips > 0 ? " and " : "") + (clips > 0 ? clips + " OBS clip" + (clips == 1 ? "" : "s") : "");
-		SwingUtilities.invokeLater(() -> {
-			var opts = new Object[]{"Upload them", "Delete them", "Later"};
-			int c = JOptionPane.showOptionDialog(panel, "You have " + what + " saved on this PC. Upload them to Anvil?", "Anvil Reel", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, opts, opts[0]);
-			if (c == 0) startUpload();
-			else if (c == 1) executor.execute(() -> {
-				p.deleteAll();
-				// Clips: only those Reel moved into its own folder are deleted; ones in OBS's folder are only forgotten.
-				if (k != null) for (var x : k.waiting()) k.forget(x);
-				localChanged(p);
-				show();
-			});
+		if (p == null || !signedIn() || me == null || closed()) return;
+		int n = 0;
+		long ms = 0;
+		for (var r : p.recordings()) if (!p.auto(r[0])) {
+			n++;
+			ms += r[1];
+		}
+		int clips = k == null ? 0 : (int) k.waiting().stream().filter(c -> !c.auto).count();
+		var pn = panel;
+		if (n + clips == 0 || consent) {
+			if (pn != null) pn.ask(null);
+		} else if (!offered || n + clips > askedN) {
+			offered = true;
+			askedN = n + clips;
+			if (pn != null) pn.ask(askLine(n, ms, clips));
+		}
+		if (!uploading && !full && (nextChunk(p, p.chunks()) != null || k != null && nextClip(k) != null)) startUpload();
+	}
+
+	static String askLine(int n, long ms, int clips) {
+		var recs = n == 0 ? "" : n + " recording" + (n == 1 ? "" : "s");
+		var obs = clips == 0 ? "" : clips + " OBS clip" + (clips == 1 ? "" : "s");
+		return "You have " + recs + (n > 0 && clips > 0 ? " and " : "") + obs + " saved on this PC" + (n > 0 ? " (" + Math.max(1, ms / 60_000) + " min)" : "") + ". Upload " + (n + clips == 1 ? "it" : "them") + " to Anvil?";
+	}
+
+	/** Upload pressed (the only way anything kept signed out leaves this PC): for this sign-in. */
+	void uploadPending() {
+		consent = true;
+		var pn = panel;
+		if (pn != null) pn.ask(null);
+		full = false;
+		startUpload();
+	}
+
+	/** Keep on PC pressed: listed under Saved on this PC to export or delete; asked again next sign-in, or when more appear. */
+	void keepPending() {
+		var pn = panel;
+		if (pn != null) pn.ask(null);
+	}
+
+	/** Delete pressed on a row of Saved on this PC (Swing thread): asked, then gone from this PC. */
+	void deleteRecording(long at) {
+		var p = pending;
+		if (p == null || JOptionPane.showConfirmDialog(panel, "Delete this recording from this PC?", "Anvil Reel", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+		executor.execute(() -> {
+			p.delete(at);
+			localChanged(p);
+			show();
 		});
+	}
+
+	/** The oldest chunk this login may send now: its own character's, not still recording, and recorded signed in or let go by Upload. */
+	LocalTapes.Chunk nextChunk(LocalTapes p, List<LocalTapes.Chunk> all) {
+		for (var x : all) if (!notOurs.contains(x.recAt) && !(recLocal && recAt == x.recAt) && (consent || p.auto(x.recAt))) return x;
+		return null;
+	}
+
+	LocalClips.Clip nextClip(LocalClips k) {
+		for (var c : k.waiting()) if (consent || c.auto) return c;
+		return null;
 	}
 
 	void startUpload() {
@@ -1393,11 +1468,7 @@ public class ReelPlugin extends Plugin {
 			return;
 		}
 		var all = p.chunks();
-		LocalTapes.Chunk c = null;
-		for (var x : all) if (!notOurs.contains(x.recAt) && !(recLocal && recAt == x.recAt)) {
-			c = x;
-			break;
-		}
+		var c = nextChunk(p, all);
 		long wait = upGap;
 		try {
 			if (c == null) {
@@ -1407,7 +1478,7 @@ public class ReelPlugin extends Plugin {
 				else if (none) {
 					uploading = false;
 					localChanged(p);
-					tell(notOurs.isEmpty() ? "Your recordings from this PC are uploaded." : "Uploaded what this login can: the rest are of characters on another account.");
+					if (consent) tell(notOurs.isEmpty() ? "Your recordings from this PC are uploaded." : "Uploaded what this login can: the rest are of characters on another account.");
 					show();
 					return;
 				}
@@ -1461,9 +1532,8 @@ public class ReelPlugin extends Plugin {
 	 */
 	boolean uploadClip() throws IOException {
 		var k = kept;
-		var w = k == null ? List.<LocalClips.Clip>of() : k.waiting();
-		if (w.isEmpty()) return true;
-		var c = w.get(0);
+		var c = k == null ? null : nextClip(k);
+		if (c == null) return true;
 		var e = c.event != null ? c.event.deepCopy() : obj("kind", "clip");
 		var key = "b" + c.at;
 		e.addProperty("key", key);
@@ -1657,7 +1727,7 @@ public class ReelPlugin extends Plugin {
 		boolean shut = closed(), here = r && recLocal;
 		var head = !in ? (localOn() && r ? "Recording on this PC (" + mb + ")" : "Not signed in") : here ? "Recording on this PC (" + mb + ")" : r && l ? "Recording and live" : l ? (liveOut != 0 ? "Live, paused while logged out" : "Live") : r ? "Recording" : "Signed in";
 		var dot = here ? ReelPanel.GOLD : r || l ? ReelPanel.RED : !in ? (localOn() && r ? ReelPanel.GOLD : ReelPanel.FAINT) : ReelPanel.GREEN;
-		var more = !in ? (localOn() && r ? "Sign in to keep and watch them." : localOn() && localStopped ? "Recording on this PC is stopped." : empty(status) || "Signed out.".equals(status) ? "" : status) : status.replaceFirst("^Signed in\\.\\s*", "");
+		var more = !in ? (localOn() && r ? "Sign in to upload and watch them." : localOn() && localStopped ? "Recording on this PC is stopped." : empty(status) || "Signed out.".equals(status) ? "The moments you clip are saved on this PC." : status) : status.replaceFirst("^Signed in\\.\\s*", "");
 		if (in && full) more = String.format("Anvil storage is full: %.1f h waiting on this PC.", pending == null ? 0 : pending.hours());
 		else if (in && uploading) more = "Uploading from this PC (" + mb + " left).";
 		if (in && shut) obsLine = "";

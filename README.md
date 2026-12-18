@@ -3,7 +3,7 @@
 Replays, clips and live for [Anvil](https://anvilosrs.com), the home for Old School RuneScape players, streamers and clans.
 
 - **OBS clips.** Reel saves an OBS clip of your personal bests, raids, purple chests, pets, new collection log slots, valuable drops, and (if you turn them on) boss kills, deaths and level-ups. A hotkey saves a clip whenever you like.
-- **Scene replays.** Reel records your play as a light scene replay, not a video: what is on your screen, tick by tick. Replays recorded while signed out are kept on this PC until you sign in and choose to upload them, or export one as a single file and upload it on Anvil's Replays page.
+- **Scene replays.** Reel records your play as a light scene replay, not a video: what is on your screen, tick by tick. Signed out, Reel keeps the replay of each moment you clip on this PC (or everything you play, with **Record replays** on). Nothing goes to Anvil until you sign in and press **Upload**, or export one as a single file and upload it on Anvil's Replays page.
 - **Live.** Signed in, you can stream a live view of your game on Anvil. Viewers' messages can show in your chat box, where only you see them.
 
 ## Getting started
@@ -12,11 +12,11 @@ Replays, clips and live for [Anvil](https://anvilosrs.com), the home for Old Sch
 2. For clips, open OBS, go to Tools, WebSocket Server Settings, Show Connect Info, and paste the password into Reel's **OBS password** setting. Reel can turn on OBS's Replay Buffer for you, and it never touches your scenes.
 3. To keep replays and clips on your Anvil profile, share them with your clan, or go live, press **Sign in** in Reel's side panel. Sign-in happens in your browser on anvilosrs.com.
 
-Without an Anvil account you can still record replays on this PC and post OBS clips to a Discord webhook of your own.
+Without an Anvil account you can still keep replays on this PC and post OBS clips to a Discord webhook of your own.
 
 ## Privacy: what Reel sends, and when
 
-**Before you sign in, Reel sends nothing to Anvil.** The Sign in button is the opt-in.
+**Before you sign in, Reel sends nothing to Anvil.** The Sign in button is the opt-in. What Reel kept on this PC while you were signed out goes up only when you press **Upload** after signing in.
 
 Reel only ever contacts:
 
@@ -39,9 +39,13 @@ What Reel holds back:
 
 ## Recordings on this PC
 
-Replays recorded while signed out are kept in Reel's folder under your RuneLite directory, within the disk space you set. The oldest go first, and any over 14 days old.
+While you're signed out, Reel holds the last minute of play in memory only. When a moment you chose to clip happens (a personal best, a raid, a drop worth at least your smallest drop, and boss kills, deaths or level-ups if you turn them on), or you press the clip hotkey, the seconds around it (25 before, 5 after) are saved as a recording on this PC. Turn on **Record replays** to keep everything you play instead. Either way the same privacy applies as for uploads: private messages, what you type, your hidden screen and World Hider.
 
-They are listed in the side panel under **Saved on this PC**. **Export** saves one as a single `.anvilreel` file wherever you choose. Exporting sends nothing anywhere. Upload the file on Anvil's Replays page (anvilosrs.com/replays) when you like. A recording uploaded from a file is marked as such and never counts as proof.
+Recordings are kept in Reel's folder under your RuneLite directory, within the disk space you set. The oldest go first, and any over 14 days old.
+
+When you sign in with recordings saved on this PC, the side panel asks once whether to upload them to Anvil. **Upload** sends them; **Keep on PC** leaves them where they are. Nothing kept while signed out is uploaded without that press. What was saved while signed in but couldn't go up yet (recorded while Anvil's recording wasn't open, a clip Anvil hadn't answered, your storage full) is retried on its own.
+
+They are listed in the side panel under **Saved on this PC**, each with **Export** and **Delete**. **Export** saves one as a single `.anvilreel` file wherever you choose. Exporting sends nothing anywhere. Upload the file on Anvil's Replays page (anvilosrs.com/replays) when you like. A recording uploaded from a file is marked as such and never counts as proof.
 
 An `.anvilreel` file is a plain ZIP (nothing compressed) of the recording's folder: `who.txt` (the character's name and account hash), the recording's chunks, and the images and settings they use. Any unzip tool opens it.
 

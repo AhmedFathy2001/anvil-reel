@@ -15,7 +15,8 @@ import net.runelite.client.util.Filepath;
  * Exactly what an upload would have been (the same tape, so the same privacy: no private messages,
  * nothing typed, World Hider, Hide screen), never sent anywhere until the player chooses to.
  *
- * pending/s<recAt>/: who.txt (the character's name and account hash), each chunk as
+ * pending/s<recAt>/: who.txt (the character's name and account hash), signedin.txt when recorded signed in (only
+ * those go up by themselves: the rest wait for the player's Upload), each chunk as
  * "<seq>.<last>.<raid>_<from>_<to>.tape" (written as .part, then renamed: a crash leaves no half file),
  * and the images and settings its chunks name, once a session, as img-<hash>.png and rl-<hash>.json.
  * Kept under a size cap and for 14 days, the oldest chunk going first.
@@ -24,6 +25,7 @@ class LocalTapes {
 	static final long MAX_AGE_MS = 14L * 86_400_000;
 	static final Pattern CHUNK = Pattern.compile("^(\\d+)\\.([01])\\.([a-z-]*)_(\\d+)_(\\d+)\\.tape$");
 	static final Pattern SESSION = Pattern.compile("^s(\\d+)$");
+	static final String AUTO = "signedin.txt";
 	static final Pattern ASSET = Pattern.compile("^(img-[0-9a-f]{64}\\.png|rl-[0-9a-f]{64}\\.json)$");
 
 	final Filepath root;
@@ -32,6 +34,33 @@ class LocalTapes {
 	LocalTapes(Filepath root, long capBytes) {
 		this.root = root;
 		this.capBytes = capBytes;
+	}
+
+	/**
+	 * Signed out without Record replays: the window kept around each moment, as the site cuts a clip's replay (25 s
+	 * before, 5 s after), saved once its after has passed. Moments close together share one; one running long is saved
+	 * in parts, so the tape's last minute still holds it.
+	 */
+	static final class Window {
+		static final long BEFORE = 25_000, AFTER = 5_000, LONGEST = 45_000;
+		long from, to, done;
+
+		void add(long at) {
+			if (at + AFTER <= done) return;
+			if (to == 0) from = Math.max(at - BEFORE, done + 1);
+			to = Math.max(to, at + AFTER);
+		}
+
+		/** The part to save now ({from, to}), or null. */
+		long[] due(long now) {
+			if (to == 0 || now < to + 700 && now - from < LONGEST) return null;
+			long end = Math.min(to, now);
+			var out = new long[]{from, end};
+			done = end;
+			from = end + 1;
+			if (end == to) to = 0;
+			return out;
+		}
 	}
 
 	/** One chunk on disk; its token is the session's ("s<recAt>.<seq>.<last>.<raid>"). */
@@ -63,9 +92,15 @@ class LocalTapes {
 	 * the cap and age. False when it couldn't be written (a full disk): the caller stops recording here.
 	 */
 	synchronized boolean write(long recAt, int seq, boolean last, String raid, long from, long to, String rsn, String accountHash, byte[] gz, Map<String, byte[]> imgs, Map<String, byte[]> rls, long now) {
+		return write(recAt, seq, last, raid, from, to, rsn, accountHash, gz, imgs, rls, now, false);
+	}
+
+	/** auto: recorded signed in, so it may go up without asking (marked before its first chunk lands). */
+	synchronized boolean write(long recAt, int seq, boolean last, String raid, long from, long to, String rsn, String accountHash, byte[] gz, Map<String, byte[]> imgs, Map<String, byte[]> rls, long now, boolean auto) {
 		try {
 			var d = dir(recAt);
 			d.createDirectories();
+			if (auto) put(d.join(AUTO), new byte[]{1});
 			var who = d.join("who.txt");
 			if (!who.exists()) who.write((rsn == null ? "" : rsn) + "\n" + (accountHash == null ? "" : accountHash) + "\n");
 			for (var e : imgs.entrySet()) put(d.join("img-" + e.getKey() + ".png"), e.getValue());
@@ -237,6 +272,16 @@ class LocalTapes {
 	static String fileName(String rsn, long recAt, ZoneId zone) {
 		var n = (rsn == null ? "" : rsn.replace('\u00a0', ' ')).replaceAll("[^A-Za-z0-9 _-]", "").trim();
 		return (n.isEmpty() ? "Recording" : n) + " " + DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm").format(Instant.ofEpochMilli(recAt).atZone(zone)) + ".anvilreel";
+	}
+
+	/** Recorded signed in: uploaded without asking. Anything else (signed out, a moment, a folder from before) waits for Upload. */
+	boolean auto(long recAt) { return dir(recAt).join(AUTO).exists(); }
+
+	synchronized void delete(long recAt) {
+		try {
+			dir(recAt).deleteRecursively();
+		} catch (IOException e) {
+		}
 	}
 
 	synchronized void deleteAll() {
