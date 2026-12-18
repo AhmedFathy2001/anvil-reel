@@ -481,10 +481,21 @@ public class ReelPlugin extends Plugin {
 		tape.shown(is[n - 1], (String) os[m - 1], is[n - 3] == 0);
 	}
 
+	/**
+	 * The channel a line came in on. A clan notice with none (Chat Channels' "Gym Main has left." is added with no sender)
+	 * still shows "[My Clan]" before it in the chat box: the clan's (or guest clan's) name, as the client writes it.
+	 */
+	String sender(ChatMessage e) {
+		var s = e.getSender();
+		if (s != null && !s.isEmpty()) return s;
+		var ch = e.getType() == ChatMessageType.CLAN_MESSAGE ? client.getClanChannel() : e.getType() == ChatMessageType.CLAN_GUEST_MESSAGE ? client.getGuestClanChannel() : null;
+		return ch == null ? s : ch.getName();
+	}
+
 	@Subscribe
 	void onChatMessage(ChatMessage e) {
 		var plain = Text.removeTags(e.getMessage());
-		if (recorderOn()) tape.chat(e.getType(), SceneTape.name(e.getName()), e.getMessage(), e.getMessageNode() == null ? -1 : e.getMessageNode().getId(), e.getSender());
+		if (recorderOn()) tape.chat(e.getType(), SceneTape.name(e.getName()), e.getMessage(), e.getMessageNode() == null ? -1 : e.getMessageNode().getId(), sender(e));
 		switch (e.getType()) {
 			case GAMEMESSAGE:
 			case SPAM:
