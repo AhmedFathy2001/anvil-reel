@@ -158,6 +158,7 @@ class SceneTape {
 			var rg = new HashSet<String>();
 			for (int r : wv.getMapRegions()) rg.add("region_" + r);
 			rl.putAll(groups(cm::getConfiguration, cm::getConfigurationKeys, rg));
+			ichNow = rl.containsKey("tictac7x-charges") ? charges(cm::getConfiguration, cm::getConfigurationKeys) : Map.of();
 			// World Hider on (installed): no world number goes, anywhere.
 			hw = hiderOn((gr, k) -> cm.getConfiguration(gr, k));
 			hideRows = hw && "true".equals(cm.getConfiguration("worldhider", "hideList"));
@@ -285,6 +286,12 @@ class SceneTape {
 		var g = new ArrayList<Integer>();
 		for (int i = 0; xp != null && i < x.length; i++) if (x[i] > xp[i]) Collections.addAll(g, i, x[i] - xp[i]);
 		xp = x;
+		// Item Charges Improved's stored charges that changed (all of them on the first tick): [key, charges, ...].
+		var ich = new ArrayList<Object>();
+		var held = ichNow == null ? Map.<String, Integer>of() : ichNow;
+		for (var e : held.entrySet()) if (ichAt == null || !e.getValue().equals(ichAt.get(e.getKey()))) { ich.add(e.getKey()); ich.add(e.getValue()); }
+		ichAt = held;
+		if (!ich.isEmpty()) d.put("ich", ich);
 		// This tick's events, those there were.
 		Map.of("gfx", gfx, "chat", chat, "click", clicks, "mv", mv, "af", af, "wf", wf, "ix", ix, "snd", snd, "xp", g, "la", la()).forEach((k, v) -> { if (!v.isEmpty()) d.put(k, v); });
 		drawn(c);
@@ -307,6 +314,7 @@ class SceneTape {
 		if (f.length <= 5 || f[5] == null) return;
 		var g = m.get("gip");
 		var xa0 = m.get("xa");
+		var ich0 = m.get("ich");
 		m.putAll((Map) f[5]);
 		var xa1 = ((Map) f[5]).get("xa");
 		if (xa0 != null && xa1 != null) {
@@ -315,6 +323,14 @@ class SceneTape {
 			var all = new ArrayList<Object>();
 			by.forEach((k, v) -> { all.add(k); all.add(v); });
 			m.put("xa", all);
+		}
+		var ich1 = ((Map) f[5]).get("ich");
+		if (ich0 != null && ich1 != null) {
+			var by = new TreeMap<String, Object>();
+			for (var l : List.of((List) ich0, (List) ich1)) for (int i = 0; i + 1 < l.size(); i += 2) by.put(String.valueOf(l.get(i)), l.get(i + 1));
+			var all = new ArrayList<Object>();
+			by.forEach((k, v) -> { all.add(k); all.add(v); });
+			m.put("ich", all);
 		}
 		var n = ((Map) f[5]).get("gip");
 		if (g != null && n != null) {
@@ -426,6 +442,10 @@ class SceneTape {
 	 */
 	synchronized void chat(ChatMessageType t, String name, String text, int id, String sender) {
 		var kind = kind(t);
+		// A private message's words come back as RuneLite's notification line ("Name: message", Chat Notifications' notify
+		// on private message): kept as private too, so a stream that hides private messages never shows them that way.
+		if (t == ChatMessageType.PRIVATECHAT || t == ChatMessageType.MODPRIVATECHAT) pmEcho(name, text);
+		else if (t == ChatMessageType.CONSOLE && echoesPm(text)) kind = "private";
 		// Private messages only while the person shows them somewhere (live or recordings); never what they're typing.
 		if ("private".equals(kind) && !liveKinds.contains("private") && !recKinds.contains("private") || t == ChatMessageType.CONSOLE && text != null && text.startsWith(LiveChat.MARK)) return;
 		var ch = sender == null ? "" : tags(sender).replaceAll("<[^>]*>", "").trim();
@@ -434,6 +454,25 @@ class SceneTape {
 		if (id >= 0) { byId.put(id, line); toColour.put(id, line); }
 		toDraw.put(line, new int[1]);
 		chat.add(line);
+	}
+
+	/** The last few private messages received as RuneLite's notification writes them ("Name: message", visible text). */
+	final java.util.Deque<String> pmEchoes = new ArrayDeque<>();
+
+	void pmEcho(String name, String text) {
+		if (text == null) return;
+		pmEchoes.addLast(echoText(Objects.toString(name, "") + ": " + text));
+		while (pmEchoes.size() > 8) pmEchoes.pollFirst();
+	}
+
+	/** Whether a console line is a recent private message's notification (its visible words the message's, once). */
+	boolean echoesPm(String text) {
+		return text != null && pmEchoes.remove(echoText(text));
+	}
+
+	/** Visible text: tags out, no-break spaces as spaces, trimmed. */
+	static String echoText(String s) {
+		return s.replaceAll("<[^>]*>", "").replace('\u00a0', ' ').trim();
 	}
 
 	/** A recorded line as the chat box draws it once RuneLite has coloured it (ChatMessageManager's colorChatMessage): the first time only; a line Chat Filter removed stays gone. */
@@ -799,6 +838,28 @@ class SceneTape {
 	}
 	/** The absolute xp last sent, per skill (xa). */
 	int[] xa;
+	/** Item Charges Improved's charges as read with the settings (ichNow), and as last sent (ichAt; null: send them all). */
+	volatile Map<String, Integer> ichNow;
+	Map<String, Integer> ichAt;
+
+	/** The most charge keys sent (the plugin knows a few hundred items). */
+	static final int MAX_CHARGES = 600;
+	static final java.util.regex.Pattern CHARGE_KEY = java.util.regex.Pattern.compile("[a-z0-9_]{1,60}"), CHARGE_VALUE = java.util.regex.Pattern.compile("-?\\d{1,9}");
+
+	/**
+	 * ich: Item Charges Improved's (tictac7x-charges) stored charges, key -> charges: only its keys holding a whole number
+	 * ("tumekens_shadow" -> 2300; -1 unknown, -2 unlimited), never its switches, storages or statuses. The site maps items to keys.
+	 */
+	static Map<String, Integer> charges(java.util.function.BinaryOperator<String> get, java.util.function.Function<String, List<String>> keysOf) {
+		var out = new TreeMap<String, Integer>();
+		for (var k : keysOf.apply("tictac7x-charges.")) {
+			var s = k.substring("tictac7x-charges.".length());
+			if (out.size() >= MAX_CHARGES || !CHARGE_KEY.matcher(s).matches() || s.endsWith("_infobox") || s.endsWith("_overlay")) continue;
+			var v = get.apply("tictac7x-charges", s);
+			if (v != null && CHARGE_VALUE.matcher(v.trim()).matches()) out.put(s, Integer.parseInt(v.trim()));
+		}
+		return out;
+	}
 	/** grp: what was hashed last ("party|instance") and the hashes; each boss's last phase by key; this tick's phase changes. */
 	String grpIn;
 	Object[] grp;
@@ -1365,6 +1426,7 @@ class SceneTape {
 
 	synchronized void clear() {
 		xa = null;
+		ichAt = null;
 		paused = false;
 		frames.clear(); looks.clear(); refs.clear(); last.clear(); base.clear(); near.clear(); anims.clear(); seenAt.clear(); phases.clear();
 		grpIn = null;
