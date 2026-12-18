@@ -537,7 +537,7 @@ class ReelPanel extends PluginPanel {
 		});
 	}
 
-	void show(String headline, Color dot, String more, boolean in, boolean can, boolean recording, boolean living, boolean hidden, String obsLine) {
+	void show(String headline, Color dot, String more, boolean in, boolean canRec, boolean can, boolean recording, boolean living, boolean hidden, String obsLine) {
 		SwingUtilities.invokeLater(() -> {
 			head.setText(headline);
 			head.setIcon(mark("dot", dot));
@@ -565,7 +565,7 @@ class ReelPanel extends PluginPanel {
 			rec.setText(recording ? "Stop recording" : "Start recording");
 			live.setText(living ? "End live" : "Go live");
 			hide.setText(hidden ? "Show screen" : "Hide screen");
-			rec.setEnabled(can);
+			rec.setEnabled(canRec);
 			live.setEnabled(can);
 			hide.setEnabled(recording || living);
 			obsNote.setText(obsLine == null || obsLine.isEmpty() ? "" : wrap(obsLine));

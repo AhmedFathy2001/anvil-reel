@@ -971,7 +971,7 @@ public class ReelPlugin extends Plugin {
 		// Signed in or out mid-session: that session ends, the next starts the other way.
 		boolean local = localOn();
 		if (recAt != 0 && recLocal != local) rec(false);
-		rec(on && (local || recWanted()));
+		rec(on && (local ? !localStopped : recWanted()));
 		// Paused (logged out, hopping): the pause beat keeps the stream, never a tick.
 		if (liveOut == 0) live(tapeOn() && loggedIn() && liveWanted());
 		recBox();
@@ -1058,6 +1058,8 @@ public class ReelPlugin extends Plugin {
 	String recRaid;
 	/** This session is kept on this PC (begun signed out). */
 	boolean recLocal;
+	/** Stop pressed while recording on this PC: no recording here until Start. */
+	volatile boolean localStopped;
 	volatile Boolean recAsk;
 
 	boolean recording() { return recAt != 0; }
@@ -1103,6 +1105,15 @@ public class ReelPlugin extends Plugin {
 
 	/** Record or Stop pressed: wins over the site's Record session until they agree, and the site is told. */
 	void recSet(boolean on) {
+		if (localOn()) {
+			// On this PC (signed out, or Anvil's recording closed): Stop holds until Start, the site isn't told.
+			localStopped = !on;
+			clientThread.invoke(() -> {
+				rec(on && loggedIn());
+				recBox();
+			});
+			return;
+		}
 		recAsk = on;
 		clientThread.invoke(() -> {
 			rec(tapeOn() && loggedIn() && recWanted());
@@ -1643,14 +1654,14 @@ public class ReelPlugin extends Plugin {
 		// The status card: a dot and a headline (red while recording or live, orange recording on this PC, green signed in), and a quieter line.
 		boolean r = recAt != 0, l = liveAt != 0;
 		boolean shut = closed(), here = r && recLocal;
-		var head = !in ? (localOn() ? "Recording on this PC (" + mb + ")" : "Not signed in") : here ? "Recording on this PC (" + mb + ")" : r && l ? "Recording and live" : l ? (liveOut != 0 ? "Live, paused while logged out" : "Live") : r ? "Recording" : "Signed in";
-		var dot = here ? ReelPanel.GOLD : r || l ? ReelPanel.RED : !in ? (localOn() ? ReelPanel.GOLD : ReelPanel.FAINT) : ReelPanel.GREEN;
-		var more = !in ? (localOn() ? "Sign in to keep and watch them." : empty(status) || "Signed out.".equals(status) ? "" : status) : status.replaceFirst("^Signed in\\.\\s*", "");
+		var head = !in ? (localOn() && r ? "Recording on this PC (" + mb + ")" : "Not signed in") : here ? "Recording on this PC (" + mb + ")" : r && l ? "Recording and live" : l ? (liveOut != 0 ? "Live, paused while logged out" : "Live") : r ? "Recording" : "Signed in";
+		var dot = here ? ReelPanel.GOLD : r || l ? ReelPanel.RED : !in ? (localOn() && r ? ReelPanel.GOLD : ReelPanel.FAINT) : ReelPanel.GREEN;
+		var more = !in ? (localOn() && r ? "Sign in to keep and watch them." : localOn() && localStopped ? "Recording on this PC is stopped." : empty(status) || "Signed out.".equals(status) ? "" : status) : status.replaceFirst("^Signed in\\.\\s*", "");
 		if (in && full) more = String.format("Anvil storage is full: %.1f h waiting on this PC.", pending == null ? 0 : pending.hours());
 		else if (in && uploading) more = "Uploading from this PC (" + mb + " left).";
 		if (in && shut) obsLine = "";
 		p.closed(shut);
-		p.show(head, dot, more, in, tapeOn(), r, l, tape.brb, obsLine);
+		p.show(head, dot, more, in, tapeOn() || localOn(), tapeOn(), r, l, tape.brb, obsLine);
 		p.me(rsn, l ? liveAt : 0);
 	}
 
