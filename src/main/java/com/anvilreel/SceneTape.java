@@ -761,7 +761,7 @@ class SceneTape {
 		"timestamp", "format|opaqueTimestamp|transparentTimestamp",
 		"timersCaKat", "displayTicksRemaining|(duke|leviathan|vardorvis|whisperer|muspah|zulrah|vorkath|hespori|grotesque|hydra|hueycoatl|yama|amoxliatl|araxxor|maggotking|titans|madangel)Show|showYamaSplits|showMinionSplits|showDukeTicksToRespawn|dukeTime|prepTime|hueycoatl|araxxorStop|maggotKingInstanceKills|maggotKingExpectedKillTime|maggotCaKills",
 		"clanchat", "joinLeaveTimeout|clanChatShowJoinLeave",
-		"itemstat", "consumableStats|relative|absolute|theoretical|colorBetterUncapped|colorBetterSomecapped|colorBetterCapped|colorNoChange|colorWorse",
+		"itemstat", "consumableStats|equipmentStats|showWeight|alwaysShowBaseStats|relative|absolute|theoretical|colorBetterUncapped|colorBetterSomecapped|colorBetterCapped|colorNoChange|colorWorse",
 		"itemCharge", "lowWarning|lowWarningColor|veryLowWarning|veryLowWarningColor|show\\w{1,40}(Charges|Count|Doses)|amuletOfBounty|amuletOfChemistry|bindingNecklace|bloodEssence|braceletOfClay|braceletOfSlaughter|chronicle|dodgyNecklace|expeditiousBracelet|explorerRing|ringOfForging",
 		"mousehighlight", "chatboxTooltip|disableSpellbooktooltip|uiTooltip",
 		"npcUnaggroArea", "center[12]|hideIfOutOfCombat|npcAggroAreaColor|npcUnaggroAlwaysActive|npcUnaggroAreaColor|npcUnaggroNames|npcUnaggroShowAreaLines",
@@ -814,10 +814,11 @@ class SceneTape {
 	 * vb's vars always read: house building mode; xp drops on, weapon category, autocast defence; CoX in raid, party size (and scaled),
 	 * challenge mode; ToB orbs; HP bar base; stamina; vengeance (2450, 2451); the reminder plugins' spell and boost state; varp 272 (~);
 	 * the chatbox's transparency (4608) and its scrollbar side (6374); the attack style (varp 43: Attack Timer Metronome's rapid);
-	 * "Split friends private chat" (varp 287) and the split chat's colour setting (varp 3008), where the site draws private messages.
+	 * "Split friends private chat" (varp 287) and the split chat's colour setting (varp 3008), where the site draws private messages;
+	 * the health hud's NPC (varp 1683) and the boss health overlay switch (varbit 12389), Opponent Information's hasHpHud.
 	 */
 	static final List<Integer> BASE_VARS = List.of(2176, 4702, 357, 2668, 5432, 5424, 9540, 6385, 6442, 6443, 6444, 6445, 6446, 6100, 25,
-		2450, 2451, 12290, 12138, 12288, 12292, 12293, 12414, 5438, 12867, ~272, 4608, 6374, 5963, ~43, ~287, ~3008);
+		2450, 2451, 12290, 12138, 12288, 12292, 12293, 12414, 5438, 12867, ~272, 4608, 6374, 5963, ~43, ~287, ~3008, ~1683, 12389);
 	/** Party members' synced stats (the Party plugin's), set by the plugin. */
 	volatile net.runelite.client.party.PartyService party;
 

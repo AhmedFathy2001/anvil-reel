@@ -291,6 +291,7 @@ public class HudFieldsTest {
 		assertEquals("<col=ff0000>Red</col> <img=2>Iron us<br>two", SceneTape.chatText("<col=ff0000>Red</col> <img=2>Iron <u=000000>u</u><shad=0>s</shad><br>two"));
 		assertEquals("plain", SceneTape.tags("<b>plain</b><br>"));
 		assertTrue("split private chat and its colour", SceneTape.BASE_VARS.containsAll(List.of(~287, ~3008)));
+		assertTrue("the health hud's NPC and its switch (Opponent Information)", SceneTape.BASE_VARS.containsAll(List.of(~1683, 12389)));
 	}
 
 	static Map<String, String> groups(Map<String, String> cfg) {

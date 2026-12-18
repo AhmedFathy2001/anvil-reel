@@ -518,13 +518,16 @@
  ],
  "itemstat": [
   "absolute",
+  "alwaysShowBaseStats",
   "colorBetterCapped",
   "colorBetterSomecapped",
   "colorBetterUncapped",
   "colorNoChange",
   "colorWorse",
   "consumableStats",
+  "equipmentStats",
   "relative",
+  "showWeight",
   "theoretical"
  ],
  "linemarkers": [
