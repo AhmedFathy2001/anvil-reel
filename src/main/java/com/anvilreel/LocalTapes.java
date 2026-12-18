@@ -15,8 +15,9 @@ import net.runelite.client.util.Filepath;
  * Exactly what an upload would have been (the same tape, so the same privacy: no private messages,
  * nothing typed, World Hider, Hide screen), never sent anywhere until the player chooses to.
  *
- * pending/s<recAt>/: who.txt (the character's name and account hash), signedin.txt when recorded signed in (the
- * Anvil sign-in's id: only that sign-in, playing that account, sends it by itself; the rest wait for Upload), each chunk as
+ * pending/s<recAt>/: who.txt (the character's name and account hash), signedin.txt when recorded signed in (its
+ * owner: the site's id for the person, or a hash of the sign-in's token when the site didn't send one; only that person,
+ * playing that account, sends it by itself; the rest wait for Upload), each chunk as
  * "<seq>.<last>.<raid>_<from>_<to>.tape" (written as .part, then renamed: a crash leaves no half file),
  * and the images and settings its chunks name, once a session, as img-<hash>.png and rl-<hash>.json.
  * Kept under a size cap and for 14 days, the oldest chunk going first.

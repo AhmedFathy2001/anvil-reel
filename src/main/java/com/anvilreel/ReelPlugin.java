@@ -99,6 +99,8 @@ public class ReelPlugin extends Plugin {
 	final Moments moments = new Moments();
 	/** The site's settings for this character (null: not signed in or not read yet). */
 	volatile JsonObject me;
+	/** The site's stable id for this person (/api/reel/config `owner`): null until it says, or from a site that doesn't. */
+	volatile String siteOwner;
 	volatile String rsn;
 	volatile String status = "";
 	/** Events waiting to go up, oldest first; a failure keeps them for the next try. */
@@ -320,6 +322,7 @@ public class ReelPlugin extends Plugin {
 			signing = null;
 			if (t == null) return;
 			api.token = t;
+			siteOwner = null;
 			configManager.setConfiguration(ReelConfig.GROUP, "token", t);
 			fetchMe();
 			offered = consent = false;
@@ -332,6 +335,7 @@ public class ReelPlugin extends Plugin {
 	/** Signed out (or the site refused the token): nothing recorded or sent from here on. */
 	void forget() {
 		api.token = null;
+		siteOwner = null;
 		configManager.unsetConfiguration(ReelConfig.GROUP, "token");
 		me = null;
 		letGo(orders.unansweredAll());
@@ -362,6 +366,7 @@ public class ReelPlugin extends Plugin {
 			chatKinds(c);
 			tip(c);
 			look = obj(c, "look");
+			siteOwner = ownerOf(c);
 			api.pushHost = empty(str(c, "pushHost")) ? null : str(c, "pushHost");
 			boolean shut = shut(c);
 			sock.want(bool(c, "mine") && !shut);
@@ -1486,11 +1491,30 @@ public class ReelPlugin extends Plugin {
 	/** Of the game account logged in now (one kept without a hash: the site judges its name). */
 	boolean here(String hash) { return empty(hash) || hash.equals(api.accountHash); }
 
-	/** Goes up without asking: saved signed in by this same Anvil sign-in, of the game account logged in now. */
-	boolean mine(String owner, String hash) { return owner != null && owner.equals(anvilId()) && !empty(hash) && hash.equals(api.accountHash); }
+	/**
+	 * Goes up without asking: saved signed in by this same person (the site's owner id, or for one saved before the site
+	 * sent it, this very sign-in's token hash), of the game account logged in now. An unknown or missing owner is asked about.
+	 */
+	boolean mine(String owner, String hash) {
+		if (empty(owner) || empty(hash) || !hash.equals(api.accountHash)) return false;
+		var o = siteOwner;
+		return o != null && owner.equals(o) || owner.equals(idOf(api == null ? null : api.token));
+	}
 
-	/** This Anvil sign-in, as kept beside what it saved: a hash of its token (the token itself never goes to disk there). */
-	String anvilId() { return idOf(api == null ? null : api.token); }
+	/**
+	 * This person, as kept beside what they saved: the site's owner id (the same for every sign-in of theirs), or a hash
+	 * of this sign-in's token while the site hasn't said (the token itself never goes to disk there).
+	 */
+	String anvilId() {
+		var o = siteOwner;
+		return o != null ? o : idOf(api == null ? null : api.token);
+	}
+
+	/** The config's `owner`, when it is one (hex, as the site makes it): anything else is as if it weren't sent. */
+	static String ownerOf(JsonObject config) {
+		var o = str(config, "owner");
+		return o.matches("[0-9a-f]{16,64}") ? o : null;
+	}
 
 	static String idOf(String token) {
 		if (empty(token)) return null;

@@ -25,7 +25,7 @@ class LocalClips {
 		/** The file: its name in Reel's folder (moved), or its path in OBS's folder {@code root}. */
 		String name, path, root;
 		boolean moved, uploaded;
-		/** Saved signed in: the Anvil sign-in (null: signed out, waits for Upload), and the character it is of. */
+		/** Saved signed in: its owner (the site's id for the person, or the sign-in's token hash; null: signed out, waits for Upload), and the character it is of. */
 		String owner, rsn, hash;
 		long at, bytes;
 		/** The moment's event as Moments made it (sent again, as backlog, to get the site's clip order), and its caption. */

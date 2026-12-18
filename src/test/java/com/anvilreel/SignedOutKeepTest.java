@@ -150,6 +150,60 @@ public class SignedOutKeepTest {
 		assertEquals("asked instead", 1, p.askedN);
 	}
 
+	static final String OWNER = "0123456789abcdef";
+
+	@Test public void theSitesOwnerIdStillMatchesAfterSigningInAgain() throws Exception {
+		var p = plugin(OWNER);
+		p.api.token = "a new sign-in";
+		p.siteOwner = OWNER;
+		p.offerPending();
+		settle();
+		assertEquals("nothing to ask", 0, p.askedN);
+		assertEquals(1, sent.size());
+		assertTrue(p.pending.chunks().isEmpty());
+	}
+
+	@Test public void anotherPersonsOwnerIdIsAskedAbout() throws Exception {
+		var p = plugin("fedcba9876543210");
+		p.siteOwner = OWNER;
+		p.offerPending();
+		settle();
+		assertTrue("nothing sent", sent.isEmpty());
+		assertEquals("asked instead", 1, p.askedN);
+	}
+
+	@Test public void anOwnerIdSavedBeforeTheSiteSaidIsAskedAbout() throws Exception {
+		var p = plugin(OWNER);
+		p.offerPending();
+		settle();
+		assertTrue("the site hasn't said who this is: nothing sent", sent.isEmpty());
+		assertEquals(1, p.askedN);
+	}
+
+	@Test public void anOlderItemsTokenHashStillMatchesThisSignIn() throws Exception {
+		var p = plugin(true);
+		p.siteOwner = OWNER;
+		p.offerPending();
+		settle();
+		assertEquals(0, p.askedN);
+		assertEquals(1, sent.size());
+	}
+
+	@Test public void theOwnerKeptIsTheSitesWhenItSaysOne() {
+		var p = plugin(false);
+		assertEquals("no owner from the site: the token hash", ReelPlugin.idOf("tok"), p.anvilId());
+		p.siteOwner = OWNER;
+		assertEquals(OWNER, p.anvilId());
+		assertFalse("no owner, no match", p.mine(null, "123"));
+		assertFalse(p.mine("", "123"));
+		assertFalse("another account", p.mine(OWNER, "999"));
+		assertTrue(p.mine(OWNER, "123"));
+		var c = new JsonParser().parse("{\"owner\":\"" + OWNER + "\"}").getAsJsonObject();
+		assertEquals(OWNER, ReelPlugin.ownerOf(c));
+		assertNull("not sent", ReelPlugin.ownerOf(new JsonObject()));
+		assertNull("not one the site makes", ReelPlugin.ownerOf(new JsonParser().parse("{\"owner\":\"../x\"}").getAsJsonObject()));
+	}
+
 	@Test public void anotherGameAccountNeverSendsItAndIsNotEvenListed() throws Exception {
 		var p = plugin(true);
 		p.api.accountHash = "999";
