@@ -213,6 +213,33 @@ public class SceneTapeTest {
 		});
 	}
 
+	/** A collection log item (621) the player hasn't obtained: faded by its opacity, sent last; an obtained one as before. */
+	@Test public void anItemsOpacityGoesLastWhenItIsntZero() {
+		java.util.function.IntFunction<net.runelite.api.widgets.Widget> item = op -> (net.runelite.api.widgets.Widget) java.lang.reflect.Proxy.newProxyInstance(SceneTapeTest.class.getClassLoader(), new Class[]{net.runelite.api.widgets.Widget.class}, (p, m, a) -> {
+			switch (m.getName()) {
+				case "getId": return 621 << 16 | 37;
+				case "getType": return 5;
+				case "getCanvasLocation": return new net.runelite.api.Point(40, 50);
+				case "getWidth": return 36;
+				case "getHeight": return 32;
+				case "getText": return "";
+				case "getSpriteId": return -1;
+				case "getItemId": return 20997;
+				case "getItemQuantity": return 1;
+				case "getItemQuantityMode": return 2;
+				case "getOpacity": return op;
+				default: return m.getReturnType() == int.class ? 0 : m.getReturnType() == boolean.class ? false : null;
+			}
+		});
+		for (int op : new int[]{0, 175}) {
+			var u = new LinkedHashMap<String, Object>();
+			u.put("sl", new ArrayList<int[]>());
+			SceneTape.walk(item.apply(op), u, 0, 1 << 20, 0, 1 << 20, -1, -1);
+			var l = (List<?>) u.get("w621");
+			assertArrayEquals(op == 0 ? new int[]{2, 40, 50, 20997, 1, 2} : new int[]{2, 40, 50, 20997, 1, 2, 175}, (int[]) l.get(0));
+		}
+	}
+
 	@Test public void anInterfaceInsideAnotherIsMarkedWhereTheClientDrawsIt() {
 		var u = new LinkedHashMap<String, Object>();
 		u.put("sl", new ArrayList<int[]>());

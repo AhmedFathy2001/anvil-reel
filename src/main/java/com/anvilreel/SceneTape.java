@@ -1143,8 +1143,10 @@ class SceneTape {
 			}
 		}
 		else if (t0 >= y + h || b0 <= y || l0 >= x + wd || r0 <= x) {}
-		else if (w.getItemId() > 0 && t != 6) l.add(cat(new int[]{2, x, y, w.getItemId(), w.getItemQuantity(), w.getItemQuantityMode()}, k));
-		// Sprites carry flags: 1 tiled, 2 mirrored across, 4 upside down. Items, when the client writes their quantity.
+		// Items: when the client writes their quantity, then the clip; last their opacity when it isn't 0 (the collection
+		// log fades the items not obtained, the client draws the icon at it), an additive element a site without it never reads.
+		else if (w.getItemId() > 0 && t != 6) l.add(cat(cat(new int[]{2, x, y, w.getItemId(), w.getItemQuantity(), w.getItemQuantityMode()}, k), w.getOpacity() != 0 ? new int[]{w.getOpacity() & 0xff} : new int[0]));
+		// Sprites carry flags: 1 tiled, 2 mirrored across, 4 upside down.
 		// Below -1: RuneLite's own sprites (Bank Tags' tabs, -201 to -205).
 		else if (t == 5 && w.getSpriteId() != -1) l.add(cat(new int[]{0, x, y, wd, h, w.getSpriteId(), w.getOpacity(), (w.getSpriteTiling() ? 1 : 0) | (w.isFlippedHorizontally() ? 2 : 0) | (w.isFlippedVertically() ? 4 : 0)}, k));
 		else if (t == 4 && !w.getText().isEmpty()) {
