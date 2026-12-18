@@ -44,6 +44,7 @@ import net.runelite.api.widgets.Widget;
  * "" none) of the party's random nonce (never its id or passphrase, which a short word makes guessable) and of the instance's
  * region (left out with World Hider on), so co-streamers can be matched without either raw value.
  * ov: the overlays RuneLite draws ("plugin/overlay" names only, see overlays), sent when the list changes.
+ * gsn, pan, ad, agq: game state steps, animation 11700's loads, NPC deaths and Agility's shortcut gates (see gsn).
  * A key frame (a cut's first, full) carries the whole HUD: eq, pi, grp and ov always, never only on change.
  * The tape container is versioned (TapeWriter.V): every field here is optional to the site, so new ones are added, never changed.
  */
@@ -295,6 +296,10 @@ class SceneTape {
 		// CoX QoL's instance timer: when the last message that starts or stops it came (see coxTimer).
 		if (cxtSaid >= 0) { cxt = new long[]{now, cxtSaid}; cxtSaid = -1; }
 		if (cxt != null) d.putAll(diff(Map.of("cxt", cxt)));
+		// Game state steps and animation 11700's loads (see gsn), sent when they change; the Agility plugin's shortcut gates while it's on.
+		d.putAll(diff(Map.of("gsn", gsn.clone(), "pan", pan)));
+		if (rl.containsKey("agility")) d.putAll(diff(Map.of("agq", agilityGates(c))));
+		if (!ad.isEmpty()) d.put("ad", ad);
 		// This tick's events, those there were.
 		Map.of("gfx", gfx, "chat", chat, "click", clicks, "mv", mv, "af", af, "wf", wf, "ix", ix, "snd", snd, "xp", g, "la", la()).forEach((k, v) -> { if (!v.isEmpty()) d.put(k, v); });
 		drawn(c);
@@ -743,7 +748,7 @@ class SceneTape {
 		"Custom Vital Bars", "ActiveColour|BackgroundColour|EnvenomedColour|FullnessDirection|GlowThresholdMode|GlowThresholdValue|IconOffsetX|IconOffsetY|IconPosition|IconScale|MainColour|OutlineProgressSelection|OutlineProgressThreshold|OutlineThickness|PoisonedColour|TextColour|TextOffsetY|TextOutline|TextPosition|show(Hitpoints|Prayer|Energy|Special)|(hitpoints|prayer|energy|special)(FramesColour|TextFormat|TexFormat|TextOffsetX|textOffsetX|ActiveColour|BackgroundColour|EnvenomedColour|FullnessDirection|GlowThresholdMode|GlowThresholdValue|IconOffsetX|IconOffsetY|IconPosition|IconScale|MainColour|OutlineProgressSelection|OutlineProgressThreshold|OutlineThickness|PoisonedColour|Size|TextColour|TextOffsetY|TextOutline|TextPosition)|hide(Hitpoints|Prayer|Energy|Special)(AfterCombatDelay|WhenSidebarPanelClosed)|hideWhenLargeInterfacePanelsOpen",
 		"CustomizableXPDrops", "attachToPlayer|attachToTarget|fadeOut|framesPerDrop|grouped|groupedDelay|iconSizeOverride|neverGroupPredictedHit|predictedHitColor|predictedHitColorOverride|predictedHitIcon|predictedHitModifiers|predictedHitPrefix|predictedHitSuffix|showIcons|showPredictedHit|skillsToFilter|skillsToFilterForPredictedHits|useCustomizableXpDrops|xDirection|xPixelsPerSecond|xpDropBackground|xpDropCenterOn|xpDropColor|xpDropColorMage|xpDropColorMelee|xpDropColorRange|xpDropFontType|xpDropForceCentered|xpDropOverlayPriority1|xpDropPrefix|xpDropSuffix|xpDropsHideVanilla|xpMultiplier|yDirection|yPixelsPerSecond",
 		"MonsterHP", "HPHeight|aboveHPBar|appendPercentSymbol|customFont|decimalHp|fontBackground|fontName|fontOutlineColor|fontOutlineSize|fontShadowSize|fontSize|fontStyle|gradientHP|gradientHPColorA|gradientHPColorB|hideDeath|lowHPColor|lowHPThreshold|normalHPColor|npcHideFull|npcIdToShowHp|npcShowAll|npcShowAllBlacklist|npcToShowHp|numericHealth|showOverlay|stackHp|useLowHP",
-		"agility", "showClickboxes|overlayColor|highlightMarks|markHighlight|highlightPortals|portalsHighlight|highlightShortcuts|trapOverlay|trapHighlight|highlightStick|stickHighlightColor|highlightSepulchreObstacles|highlightSepulchreSkilling",
+		"agility", "showClickboxes|overlayColor|highlightMarks|markHighlight|highlightPortals|portalsHighlight|highlightShortcuts|trapOverlay|trapHighlight|highlightStick|stickHighlightColor|highlightSepulchreObstacles|highlightSepulchreSkilling|highlightSepulchreNpcs|sepulchreHighlightColor",
 		"chatfade", "allowOnlyMatching|anchoredOverlay|bottomPadding|broadcastColor|clanChatColor|collapseGameMessages|collapsePlayerMessages|collectionLogColor|colorizeNpcNames|colorizeUsernames|displayDuration|examineColor|fadeDuration|filterGameChat|filterType|fontType|friendsChatColor|gameMessageColor|gimChatColor|guestChatColor|hideWhenDialogOpen|highValueColor|highValuePrice|highlightCollectionLog|highlightLootValue|insaneValueColor|insaneValuePrice|lineSpacing|lowValueColor|lowValuePrice|maxMessageWidth|maxMessages|mediumValueColor|mediumValuePrice|newestFirst|notificationColor|npcDialogueColor|npcNameColor|onlyWhenCollapsed|preserveInlineColors|privateChatColor|publicChatColor|showBroadcasts|showClanChat|showExamineMessages|showFriendsChat|showGIMChat|showGameMessages|showGuestClanChat|showNpcDialogue|showPmDirection|showPrivateChat|showPublicChat|showTradeMessages|tradeColor|useOriginalColors|usernameColor|watchedDuration|wrapIndent|wrapMessages|xOffset|yOffset",
 		"chatfilter", "filterType|filterFriends|filterFriendsChat|filterClanChat|filterGameChat|collapseGameChat|collapsePlayerChat|maxRepeatedPublicChats|stripAccents",
 		"crabsolver", "borderWidth|displayColor|displayStyle|fillOpacity|markTiles",
@@ -896,6 +901,47 @@ class SceneTape {
 	 */
 	long[] cxt;
 	int cxtSaid = -1;
+	/**
+	 * gsn [left LOGGED_IN, HOPPING, LOGIN_SCREEN]: how often the game state stepped to each since Reel started (leaving LOGGED_IN:
+	 * any other state, a map LOADING the most). The plugins the site redraws forget on those steps (Collection Log Luck on a hop
+	 * or logout, Timers CA's Vardorvis on any of them), so the site forgets where the counts step. Counts only, never a world.
+	 * pan: how many times the client made animation 11700 (PostAnimation, the Hueycoatl's head rising): Timers CA's head split
+	 * starts on that, not on the NPC's animation. Both sent when they change, so a key frame carries them.
+	 * ad (this tick's): [npc key..] of the NPCs that died (ActorDeath: their health bar at 0), Timers CA's Vorkath isDead.
+	 * agq, while the Agility plugin is on: what its gated shortcuts check (AgilityShortcut.matches), see agilityGates.
+	 */
+	final int[] gsn = new int[3];
+	int pan;
+	List<String> ad;
+
+	/** A game state the client stepped to (GameStateChanged). */
+	synchronized void gameState(GameState gs) {
+		if (gs != GameState.LOGGED_IN) gsn[0]++;
+		if (gs == GameState.HOPPING) gsn[1]++;
+		if (gs == GameState.LOGIN_SCREEN) gsn[2]++;
+	}
+
+	/** The client made an animation (PostAnimation): 11700's are counted (pan). */
+	synchronized void madeAnimation(int id) { if (id == 11700) pan++; }
+
+	/** An actor died (ActorDeath): an NPC's key goes in this tick's ad. */
+	synchronized void died(Actor a) { if (a instanceof NPC && ad.size() < 50) ad.add(key(a, null)); }
+
+	/**
+	 * The Agility plugin's shortcut gates (AgilityShortcut.matches), those values only: [Garden of Tranquillity finished (Varrock
+	 * castle trellis), Sins of the Father finished (Darkmeyer wall rocks), varbit 15720 (Wyrmscraig cliff rocks), 15445 (Vampyrium
+	 * pillar), 4441 and 5023 (Mausoleum bridge)]. The Weiss fence follows its multiloc's var, already in vb.
+	 */
+	static int[] agilityGates(Client c) {
+		int garden = 0, sins = 0;
+		try {
+			garden = Quest.GARDEN_OF_TRANQUILLITY.getState(c) == QuestState.FINISHED ? 1 : 0;
+			sins = Quest.SINS_OF_THE_FATHER.getState(c) == QuestState.FINISHED ? 1 : 0;
+		} catch (RuntimeException e) {
+			// A quest script the client can't run now: taken as not finished, as the plugin would read it.
+		}
+		return new int[]{garden, sins, c.getVarbitValue(15720), c.getVarbitValue(15445), c.getVarbitValue(4441), c.getVarbitValue(5023)};
+	}
 	Map<String, Integer> ichAt;
 
 	/** The most charge keys sent (the plugin knows a few hundred items). */
@@ -1485,7 +1531,7 @@ class SceneTape {
 	/** A tick's events start again (the lists the last went up in stay with it). */
 	void fresh() {
 		hits = L(); shots = L(); chat = L(); clicks = L(); mv = L(); cp = L();
-		gfx = L(); af = L(); wf = L(); ix = L(); snd = L(); ph = L();
+		gfx = L(); af = L(); wf = L(); ix = L(); snd = L(); ph = L(); ad = L();
 		afMs = -99;
 		wk = 0;
 	}
@@ -1528,7 +1574,7 @@ class SceneTape {
 		for (var f : all) if ((long) f[0] < from) into(st, f);
 		else if ((long) f[0] <= to) {
 			if (fs.isEmpty() && full) {
-				for (var k : "xp chat cp click mv gfx af snd wf ix la ph pz".split(" ")) st.remove(k);
+				for (var k : "xp chat cp click mv gfx af snd wf ix la ph pz ad".split(" ")) st.remove(k);
 				into(st, f);
 				f = Arrays.copyOf(f, Math.max(6, f.length));
 				f[5] = st;

@@ -353,4 +353,30 @@ public class HudFieldsTest {
 		SceneTape.into(st, new Object[]{1L, 0, null, null, null, new HashMap<>(Map.of("inv", new int[0])), 0});
 		assertArrayEquals(new long[]{5L, 1}, (long[]) st.get("cxt"));
 	}
+
+	@Test public void gameStateStepsAnimationLoadsDeathsAndAgilityGates() {
+		var t = new SceneTape();
+		// A hop: HOPPING, LOADING, LOGGED_IN; a logout: LOGIN_SCREEN. Each step away from LOGGED_IN counts once.
+		for (var gs : new GameState[]{GameState.HOPPING, GameState.LOADING, GameState.LOGGED_IN, GameState.LOADING, GameState.LOGGED_IN, GameState.LOGIN_SCREEN}) t.gameState(gs);
+		assertArrayEquals(new int[]{4, 1, 1}, t.gsn);
+		t.madeAnimation(11700);
+		t.madeAnimation(808);
+		t.madeAnimation(11700);
+		assertEquals("only 11700 counts", 2, t.pan);
+		// Deaths: NPCs only, by their key.
+		t.died(TapeRig.fake(NPC.class, Map.of("getIndex", 12)));
+		t.died(TapeRig.fake(Player.class, Map.of("getId", 3)));
+		assertEquals(List.of("n12"), t.ad);
+		t.fresh();
+		assertTrue("a tick's own", t.ad.isEmpty());
+		// The gates: quests by their status script, then the varbits.
+		Map<String, Object> m = new HashMap<>();
+		m.put("getVarbitValue", (TapeRig.Fn) a -> (Integer) a[0] == 15720 ? 1 : (Integer) a[0] == 4441 ? 2 : 0);
+		m.put("getIntStack", new int[]{2});
+		var gates = SceneTape.agilityGates(TapeRig.fake(Client.class, m));
+		assertArrayEquals(new int[]{1, 1, 1, 0, 2, 0}, gates);
+		// The Sepulchre's projectile switch and colour go with the group.
+		assertTrue(SceneTape.KEYS.get("agility").matcher("highlightSepulchreNpcs").matches());
+		assertTrue(SceneTape.KEYS.get("agility").matcher("sepulchreHighlightColor").matches());
+	}
 }

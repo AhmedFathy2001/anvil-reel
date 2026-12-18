@@ -529,7 +529,11 @@ public class ReelPlugin extends Plugin {
 	@Subscribe
 	void onActorDeath(ActorDeath e) {
 		if (e.getActor() == client.getLocalPlayer()) moments.death(raidHere(), now());
+		if (recorderOn()) tape.died(e.getActor());
 	}
+
+	@Subscribe
+	void onPostAnimation(PostAnimation e) { if (e.getAnimation() != null) tape.madeAnimation(e.getAnimation().getId()); }
 
 	@Subscribe
 	void onInteractingChanged(InteractingChanged e) {
@@ -1061,6 +1065,7 @@ public class ReelPlugin extends Plugin {
 	@Subscribe
 	void onGameStateChanged(GameStateChanged e) {
 		var gs = e.getGameState();
+		tape.gameState(gs);
 		if (gs == GameState.LOADING || gs == GameState.LOGIN_SCREEN) tape.loaded();
 		// The map is in: what comes or goes from now on is the scene changing.
 		if (gs == GameState.LOGGED_IN) tape.live = true;

@@ -101,8 +101,9 @@ public class SceneTapeGoldenTest {
 		for (var e : d.entrySet()) if (!ui(e.getKey()) && !e.getKey().equals("brb")) o.add(e.getKey(), e.getValue().deepCopy());
 		// Tape v2 names the settings and info box images by hash (TapeWriterTest checks those), and vb is newer: left out.
 		// Newer still: slot numbers, prices, the tick, ground items' timers and ownership (gi keeps the old 5 of each 9), absolute xp, raw run energy,
-		// the hovered item, the in-party flag and ToB party names; the party and instance hashes and boss phases.
-		for (var k : List.of("rl", "ibi", "vb", "ic", "ec", "gip", "tk", "dr", "sc", "xa", "re", "hi", "py", "tp", "tz", "grp", "ph")) o.remove(k);
+		// the hovered item, the in-party flag and ToB party names; the party and instance hashes and boss phases; game state steps,
+		// animation 11700's loads, NPC deaths and Agility's gates.
+		for (var k : List.of("rl", "ibi", "vb", "ic", "ec", "gip", "tk", "dr", "sc", "xa", "re", "hi", "py", "tp", "tz", "grp", "ph", "gsn", "pan", "ad", "agq")) o.remove(k);
 		if (o.has("gi")) {
 			var gi = o.getAsJsonArray("gi");
 			var old = new JsonArray();
