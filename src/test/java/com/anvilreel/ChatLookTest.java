@@ -196,4 +196,18 @@ public class ChatLookTest {
 		assertEquals(71, ((int[]) l.get(4))[2]);
 		assertEquals("the track stays", 56, ((int[]) l.get(1))[2]);
 	}
+
+	/** Reel's own lines read as Anvil's: "[Anvil Reel]" in the site's tag colour or Anvil gold, the text in Anvil's tones. */
+	@Test public void reelLinesFollowAnvilsLook() {
+		assertEquals("<col=ffd700>[Anvil Reel]</col> <col=ff5c5c>Hi</col>", Util.chatLine(null, "Hi", false, false));
+		assertEquals("<col=7a5600>[Anvil Reel]</col> <col=8f1515>Hi</col>", Util.chatLine(null, "Hi", false, true));
+		assertEquals("<col=ffd700>[Anvil Reel]</col> <col=ff3b3b>No</col>", Util.chatLine(null, "No", true, false));
+		assertEquals("<col=7a5600>[Anvil Reel]</col> <col=9e0000>No</col>", Util.chatLine(null, "No", true, true));
+		var custom = Util.obj("palette", "custom", "tag", "ff66ff", "text", "123456", "warn", "ff0000");
+		var line = Util.chatLine(custom, "Hi", false, false);
+		assertTrue(line, line.startsWith("<col=ff66ff>[Anvil Reel]</col> <col="));
+		assertFalse("a too-dark custom text is lifted on the dark box", line.contains("<col=123456>"));
+		assertEquals("<col=ffffff>Hi</col>", Util.chatLine(Util.obj("palette", "plain"), "Hi", false, false).replaceFirst(".*</col> ", ""));
+		assertEquals("a bad colour falls back to gold", "<col=ffd700>", Util.chatLine(Util.obj("tag", "zz"), "x", false, false).substring(0, 12));
+	}
 }

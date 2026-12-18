@@ -350,6 +350,7 @@ public class ReelPlugin extends Plugin {
 			me = c;
 			chatKinds(c);
 			tip(c);
+			look = obj(c, "look");
 			api.pushHost = empty(str(c, "pushHost")) ? null : str(c, "pushHost");
 			boolean shut = shut(c);
 			sock.want(bool(c, "mine") && !shut);
@@ -1665,13 +1666,21 @@ public class ReelPlugin extends Plugin {
 		p.me(rsn, l ? liveAt : 0);
 	}
 
-	void tell(String s) {
+	void tell(String s) { say(s, false); }
+
+	void warn(String s) { say(s, true); }
+
+	/** The site's chat look (config `look`, the one Anvil's lines follow); null: Anvil's defaults. */
+	volatile JsonObject look;
+
+	void say(String s, boolean warn) {
 		clientThread.invokeLater(() -> {
-			if (loggedIn()) client.addChatMessage(ChatMessageType.CONSOLE, "", "<col=b36bff>Anvil Reel</col>: " + s, null);
+			if (!loggedIn()) return;
+			// Opaque chatbox: fixed mode, or resizable with transparency off (Anvil's opaqueBox).
+			boolean opaque = !client.isResized() || client.getVarbitValue(VarbitID.CHATBOX_TRANSPARENCY) == 0;
+			client.addChatMessage(ChatMessageType.CONSOLE, "", chatLine(look, s, warn, opaque), null);
 		});
 	}
-
-	void warn(String s) { tell("<col=ff6040>" + s + "</col>"); }
 
 	void safely(Runnable r) {
 		try {

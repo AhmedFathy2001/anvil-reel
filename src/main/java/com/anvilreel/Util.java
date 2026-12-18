@@ -76,6 +76,48 @@ final class Util {
 		return v instanceof JsonElement ? (JsonElement) v : v instanceof Number ? new JsonPrimitive((Number) v) : v instanceof Boolean ? new JsonPrimitive((Boolean) v) : new JsonPrimitive(v.toString());
 	}
 
+	/**
+	 * One "[Anvil Reel]" chat line in Anvil's look: the tag in the site's tag colour, else Anvil gold; the text in
+	 * Anvil's info tone (a custom palette's own, a plain look's player text colour) and warnings in its red. The
+	 * opaque chatbox is parchment, so Anvil's dark inks there. {@code look}: the config's look, or null.
+	 */
+	static String chatLine(JsonObject look, String s, boolean warn, boolean opaque) {
+		var pal = str(look, "palette");
+		String tag = hex(look, "tag"), own = "custom".equals(pal) ? hex(look, warn ? "warn" : "text") : null;
+		var text = own != null ? own : warn ? (opaque ? "9e0000" : "ff3b3b") : "plain".equals(pal) ? (opaque ? "000000" : "ffffff") : opaque ? "8f1515" : "ff5c5c";
+		return "<col=" + readable(tag != null ? tag : opaque ? "7a5600" : "ffd700", opaque) + ">[Anvil Reel]</col> <col=" + readable(text, opaque) + ">" + s + "</col>";
+	}
+
+	static String hex(JsonObject o, String key) {
+		var v = str(o, key).replace("#", "");
+		return v.matches("[0-9a-fA-F]{6}") ? v.toLowerCase() : null;
+	}
+
+	/** Anvil's ChatPalette.readableHex: a colour mixed towards black (parchment) or white (dark box) until it reads (3:1). */
+	static String readable(String hex, boolean opaque) {
+		int c = Integer.parseInt(hex, 16), bg = opaque ? 0xC4B48C : 0x262626, m = c;
+		for (int i = 1; i <= 20 && contrast(m, bg) < 3; i++) m = mix(c, opaque ? 0 : 0xFFFFFF, i / 20.0);
+		return String.format("%06x", m);
+	}
+
+	static double contrast(int a, int b) {
+		double x = lum(a) + .05, y = lum(b) + .05;
+		return Math.max(x, y) / Math.min(x, y);
+	}
+
+	static double lum(int c) { return .2126 * ch(c >> 16) + .7152 * ch(c >> 8) + .0722 * ch(c); }
+
+	static double ch(int v) {
+		double c = (v & 255) / 255.0;
+		return c <= .03928 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
+	}
+
+	static int mix(int a, int b, double t) {
+		int o = 0;
+		for (int s = 16; s >= 0; s -= 8) o |= (int) Math.round((a >> s & 255) * (1 - t) + (b >> s & 255) * t) << s;
+		return o;
+	}
+
 	static String str(JsonObject o, String key) {
 		var e = o == null ? null : o.get(key);
 		return e != null && e.isJsonPrimitive() ? e.getAsString() : "";
