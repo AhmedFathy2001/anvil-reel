@@ -677,7 +677,7 @@ class SceneTape {
 	/** The hub plugins the site draws (their hub names), and the RuneLite settings it reads. */
 	static final List<String> DRAWN_HUB = List.of("world-hider", "target-true-tile", "better-npc-highlight", "cox-additions", "tile-packs", "prayer-markers", "custom-vital-bars",
 		"chat-fade", "cox-qol", "crab-solver", "customizable-xp-drops", "thrall-helper", "tob-utilities", "tobqol", "tombs-of-amascut", "unpotted-reminder", "vengeance-helper",
-		"wilderness-multi-lines", "line-markers", "amulet-of-bounty-alerter", "protect-item-notifier", "imbued-heart-notifier", "attacktimer");
+		"wilderness-multi-lines", "line-markers", "amulet-of-bounty-alerter", "protect-item-notifier", "imbued-heart-notifier", "attacktimer", "timers-ca");
 	/**
 	 * The config groups recorded (only these, never the whole config). "+": on by default; ":x:" is in the group's name but not its
 	 * on/off key; "=key": the on/off key ("runelite.<key>plugin") when it isn't the group's; "*": a hub plugin's, left out until it has settings.
@@ -689,7 +689,8 @@ class SceneTape {
 		"+tilePacks", "+CustomizableXPDrops", "+chatfade", "+prayermarkers", "+grounditems", "*+tobqol=theatreqol", "*+tobutilities", "*+tombsofamascut", "*+CoxAdditions",
 		"*+thieving=coxthieving", "*+coxtimers", "*+crabsolver", "+party=party2", "xpglobes", "*+tictac7x-charges=tictac7xcharges", "chatfilter", "stretchedmode",
 		"*+Custom Vital Bars=customvitalbars", "*+thrallhelper", "*+vengeancehelper", "*+unpottedreminder", "timestamp", "keyremapping", "+clanchat=chatchannel",
-		"fpscontrol=fps", "*+wildernesslines", "*+linemarkers=linemarker", "*+amuletOfBounty=amuletofbountyalerter", "*+protectitemnotify", "*+example=imbuedheartnotifier", "*+attacktimermetronome", "entityhider");
+		"fpscontrol=fps", "*+wildernesslines", "*+linemarkers=linemarker", "*+amuletOfBounty=amuletofbountyalerter", "*+protectitemnotify", "*+example=imbuedheartnotifier", "*+attacktimermetronome", "entityhider",
+		"+agility", "*+timersCaKat=timersca");
 	/**
 	 * Per group, the keys recorded: those the site's renderer reads (src/lib/replay3d/overlays), nothing else. A group not here records
 	 * only that it's on. Chat Filter's and Chat Fade's word, name and regex lists and Party's party id are never among them.
@@ -700,6 +701,7 @@ class SceneTape {
 		"Custom Vital Bars", "ActiveColour|BackgroundColour|EnvenomedColour|FullnessDirection|GlowThresholdMode|GlowThresholdValue|IconOffsetX|IconOffsetY|IconPosition|IconScale|MainColour|OutlineProgressSelection|OutlineProgressThreshold|OutlineThickness|PoisonedColour|TextColour|TextOffsetY|TextOutline|TextPosition|show(Hitpoints|Prayer|Energy|Special)|(hitpoints|prayer|energy|special)(FramesColour|TextFormat|TexFormat|TextOffsetX|textOffsetX|ActiveColour|BackgroundColour|EnvenomedColour|FullnessDirection|GlowThresholdMode|GlowThresholdValue|IconOffsetX|IconOffsetY|IconPosition|IconScale|MainColour|OutlineProgressSelection|OutlineProgressThreshold|OutlineThickness|PoisonedColour|Size|TextColour|TextOffsetY|TextOutline|TextPosition)|hide(Hitpoints|Prayer|Energy|Special)(AfterCombatDelay|WhenSidebarPanelClosed)|hideWhenLargeInterfacePanelsOpen",
 		"CustomizableXPDrops", "attachToPlayer|attachToTarget|fadeOut|framesPerDrop|grouped|groupedDelay|iconSizeOverride|neverGroupPredictedHit|predictedHitColor|predictedHitColorOverride|predictedHitIcon|predictedHitModifiers|predictedHitPrefix|predictedHitSuffix|showIcons|showPredictedHit|skillsToFilter|skillsToFilterForPredictedHits|useCustomizableXpDrops|xDirection|xPixelsPerSecond|xpDropBackground|xpDropCenterOn|xpDropColor|xpDropColorMage|xpDropColorMelee|xpDropColorRange|xpDropFontType|xpDropForceCentered|xpDropOverlayPriority1|xpDropPrefix|xpDropSuffix|xpDropsHideVanilla|xpMultiplier|yDirection|yPixelsPerSecond",
 		"MonsterHP", "HPHeight|aboveHPBar|appendPercentSymbol|customFont|decimalHp|fontBackground|fontName|fontOutlineColor|fontOutlineSize|fontShadowSize|fontSize|fontStyle|gradientHP|gradientHPColorA|gradientHPColorB|hideDeath|lowHPColor|lowHPThreshold|normalHPColor|npcHideFull|npcIdToShowHp|npcShowAll|npcShowAllBlacklist|npcToShowHp|numericHealth|showOverlay|stackHp|useLowHP",
+		"agility", "showClickboxes|overlayColor|highlightMarks|markHighlight|highlightPortals|portalsHighlight|highlightShortcuts|trapOverlay|trapHighlight|highlightStick|stickHighlightColor|highlightSepulchreObstacles|highlightSepulchreSkilling",
 		"chatfade", "allowOnlyMatching|anchoredOverlay|bottomPadding|broadcastColor|clanChatColor|collapseGameMessages|collapsePlayerMessages|collectionLogColor|colorizeNpcNames|colorizeUsernames|displayDuration|examineColor|fadeDuration|filterGameChat|filterType|fontType|friendsChatColor|gameMessageColor|gimChatColor|guestChatColor|hideWhenDialogOpen|highValueColor|highValuePrice|highlightCollectionLog|highlightLootValue|insaneValueColor|insaneValuePrice|lineSpacing|lowValueColor|lowValuePrice|maxMessageWidth|maxMessages|mediumValueColor|mediumValuePrice|newestFirst|notificationColor|npcDialogueColor|npcNameColor|onlyWhenCollapsed|preserveInlineColors|privateChatColor|publicChatColor|showBroadcasts|showClanChat|showExamineMessages|showFriendsChat|showGIMChat|showGameMessages|showGuestClanChat|showNpcDialogue|showPmDirection|showPrivateChat|showPublicChat|showTradeMessages|tradeColor|useOriginalColors|usernameColor|watchedDuration|wrapIndent|wrapMessages|xOffset|yOffset",
 		"chatfilter", "filterType|filterFriends|filterFriendsChat|filterClanChat|filterGameChat|collapseGameChat|collapsePlayerChat|maxRepeatedPublicChats|stripAccents",
 		"crabsolver", "borderWidth|displayColor|displayStyle|fillOpacity|markTiles",
@@ -710,6 +712,7 @@ class SceneTape {
 		"interacthighlight", "borderWidth|npcAttackHighlightColor|npcAttackHoverHighlightColor|npcHoverHighlightColor|npcInteractHighlightColor|npcShowHover|npcShowInteract|outlineFeather",
 		"inventorytags", "fillOpacity|showTagFill|showTagOutline|showTagUnderline|tag_\\d{1,6}",
 		"timestamp", "format|opaqueTimestamp|transparentTimestamp",
+		"timersCaKat", "displayTicksRemaining|(yama|leviathan|hespori|amoxliatl)Show|showYamaSplits|showMinionSplits",
 		"clanchat", "joinLeaveTimeout|clanChatShowJoinLeave",
 		"itemstat", "consumableStats|relative|absolute|theoretical|colorBetterUncapped|colorBetterSomecapped|colorBetterCapped|colorNoChange|colorWorse",
 		"itemCharge", "lowWarning|lowWarningColor|veryLowWarning|veryLowWarningColor|show\\w{1,40}(Charges|Count|Doses)|amuletOfBounty|amuletOfChemistry|bindingNecklace|bloodEssence|braceletOfClay|braceletOfSlaughter|chronicle|dodgyNecklace|expeditiousBracelet|explorerRing|ringOfForging",
@@ -975,7 +978,7 @@ class SceneTape {
 
 	/** Chat text with its colour and icon tags only. */
 	static String tags(String s) { return s == null ? null : s.replaceAll("<(?!/?col\\b|img=)[^>]*>", ""); }
-	static final java.util.regex.Pattern RUNELITE_KEYS = java.util.regex.Pattern.compile("fontType|tooltipFontType|infoboxFontType|tooltipPosition|infoBoxVertical|infoBoxSize|infoBoxTextOutline|overlayBackgroundColor|interfaceFontType|[\\w$-]{1,60}_(preferred(Location|Position|Size|Color)|origin[XY])|(gpu|grounditems|worldhider|targettruetile|betternpchighlight|coxvanguards|tilepacks|prayermarkers|customvitalbars|coxthieving|coxadditions|chatfade|theatreqol|tombsofamascut|crabsolver|tobutilities|xpglobes|customizablexpdrops|unpottedreminder|vengeancehelper|thrallhelper|party|prayer|fps|wildernesslines|linemarker|amuletofbountyalerter|protectitemnotify|imbuedheartnotifier|attacktimermetronome)plugin2?");
+	static final java.util.regex.Pattern RUNELITE_KEYS = java.util.regex.Pattern.compile("fontType|tooltipFontType|infoboxFontType|tooltipPosition|infoBoxVertical|infoBoxSize|infoBoxTextOutline|overlayBackgroundColor|interfaceFontType|[\\w$-]{1,60}_(preferred(Location|Position|Size|Color)|origin[XY])|(gpu|grounditems|worldhider|targettruetile|betternpchighlight|coxvanguards|tilepacks|prayermarkers|customvitalbars|coxthieving|coxadditions|chatfade|theatreqol|tombsofamascut|crabsolver|tobutilities|xpglobes|customizablexpdrops|unpottedreminder|vengeancehelper|thrallhelper|party|prayer|fps|wildernesslines|linemarker|amuletofbountyalerter|protectitemnotify|imbuedheartnotifier|attacktimermetronome|agility|timersca)plugin2?");
 	/**
 	 * Friends chat, clan, guest clan and group iron lines, chat and notices both: left out of a public live stream by default.
 	 * By the enum, not the number (GIM chat, GIM notices and UNKNOWN all report -1).

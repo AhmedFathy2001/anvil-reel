@@ -1,6 +1,7 @@
 {
  "$hub": [
   "amulet-of-bounty-alerter",
+  "attacktimer",
   "better-npc-highlight",
   "chat-fade",
   "cox-qol",
@@ -14,6 +15,7 @@
   "target-true-tile",
   "thrall-helper",
   "tile-packs",
+  "timers-ca",
   "tob-utilities",
   "tobqol",
   "tombs-of-amascut",
@@ -263,9 +265,37 @@
   "stackHp",
   "useLowHP"
  ],
+ "agility": [
+  "highlightMarks",
+  "highlightPortals",
+  "highlightSepulchreObstacles",
+  "highlightSepulchreSkilling",
+  "highlightShortcuts",
+  "highlightStick",
+  "markHighlight",
+  "overlayColor",
+  "portalsHighlight",
+  "showClickboxes",
+  "stickHighlightColor",
+  "trapHighlight",
+  "trapOverlay"
+ ],
  "amuletOfBounty": [
   "highlightAmuletOfBountyInInventory",
   "onlyActiveNearAllotment"
+ ],
+ "attacktimermetronome": [
+  "countColor",
+  "fontSize",
+  "fontType",
+  "lastColor",
+  "lostTickColor",
+  "maximumLostTicks",
+  "onlyCountLostTicks",
+  "showTick",
+  "tickHeightOffset",
+  "ticksPosition",
+  "useZeroBasedTickCount"
  ],
  "chatfade": [
   "anchoredOverlay",
@@ -557,7 +587,9 @@
  "runelite": [
   "MetronomeOverlay_preferredSize",
   "VengeanceHelperOverlay_preferredColor",
+  "agilityplugin",
   "amuletofbountyalerterplugin",
+  "attacktimermetronomeplugin",
   "betternpchighlightplugin",
   "chatfadeplugin",
   "coxadditionsplugin",
@@ -585,6 +617,7 @@
   "theatreqolplugin",
   "thrallhelperplugin",
   "tilepacksplugin",
+  "timerscaplugin",
   "tobutilitiesplugin",
   "tombsofamascutplugin",
   "tooltipFontType",
@@ -734,6 +767,7 @@
   "wardOfArceuusShouldFlash",
   "wardOfArceuusTimeoutSeconds"
  ],
+ "tictac7x-charges": [],
  "tilePacks": [
   "packs"
  ],
@@ -753,6 +787,15 @@
  ],
  "tilepacks": [
   "hidePlugin"
+ ],
+ "timersCaKat": [
+  "amoxliatlShow",
+  "displayTicksRemaining",
+  "hesporiShow",
+  "leviathanShow",
+  "showMinionSplits",
+  "showYamaSplits",
+  "yamaShow"
  ],
  "tobqol": [
   "fontSize",

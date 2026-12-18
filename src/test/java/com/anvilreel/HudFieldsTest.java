@@ -171,6 +171,28 @@ public class HudFieldsTest {
 		assertTrue("the attack style (rapid)", SceneTape.BASE_VARS.contains(~43));
 	}
 
+	@Test public void agilityIsOnByDefaultAndKeepsOnlyItsHighlightSettings() {
+		var on = groups(new HashMap<>(Map.of("agility.highlightShortcuts", "false", "agility.overlayColor", "-16711936", "agility.showLapCount", "true")));
+		assertEquals("on", on.get("agility"));
+		assertEquals("false", on.get("agility.highlightShortcuts"));
+		assertEquals("-16711936", on.get("agility.overlayColor"));
+		assertFalse(on.containsKey("agility.showLapCount"));
+		assertFalse("switched off", groups(new HashMap<>(Map.of("runelite.agilityplugin", "false"))).containsKey("agility"));
+		assertTrue(SceneTape.RUNELITE_KEYS.matcher("agilityplugin").matches());
+	}
+
+	@Test public void timersCaKeepsOnlyItsPanelSettings() {
+		assertFalse("nothing stored", groups(new HashMap<>()).containsKey("timersCaKat"));
+		var on = groups(new HashMap<>(Map.of("timersCaKat.showYamaSplits", "false", "timersCaKat.displayTicksRemaining", "50", "timersCaKat.dukeShow", "true")));
+		assertEquals("on", on.get("timersCaKat"));
+		assertEquals("false", on.get("timersCaKat.showYamaSplits"));
+		assertEquals("50", on.get("timersCaKat.displayTicksRemaining"));
+		assertFalse(on.containsKey("timersCaKat.dukeShow"));
+		assertFalse("switched off", groups(new HashMap<>(Map.of("timersCaKat.yamaShow", "true", "runelite.timerscaplugin", "false"))).containsKey("timersCaKat"));
+		assertTrue(SceneTape.RUNELITE_KEYS.matcher("timerscaplugin").matches());
+		assertTrue(SceneTape.DRAWN_HUB.contains("timers-ca"));
+	}
+
 	@Test public void entityHiderRecordsItsHideSwitchesOnlyWhileOn() {
 		var on = groups(new HashMap<>(Map.of("runelite.entityhiderplugin", "true", "entityhider.hidePlayers", "false", "entityhider.hideNPCs2D", "true",
 			"entityhider.hideLocalPlayer2D", "true", "entityhider.hideRandomEvents", "true", "entityhider.somethingElse", "x")));
