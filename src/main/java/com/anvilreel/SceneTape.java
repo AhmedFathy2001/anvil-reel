@@ -190,6 +190,9 @@ class SceneTape {
 			}
 			d.putAll(diff(Map.of("pi", pi)));
 		}
+		// The Player-owned House plugin's minimap icons (PohOverlay), when they change.
+		var ph = pohIcons(rl, wv, me);
+		if (!ph.isEmpty() || last.containsKey("poh")) d.putAll(diff(Map.of("poh", ph)));
 		// Entity Hider: its verdicts as its rules (EntityHiderPlugin.shouldDraw) give them here, never the friend, clan,
 		// party or ignore facts behind them. ehv [me, other players, NPCs (each 1 model hidden, 2 its 2D hidden),
 		// 1 projectiles hidden | 2 dead NPCs hidden, {key: verdict} of the actors drawn whose verdict isn't their kind's];
@@ -737,7 +740,7 @@ class SceneTape {
 		"*+thieving=coxthieving", "*+coxtimers", "*+crabsolver", "+party=party2", "xpglobes", "*+tictac7x-charges=tictac7xcharges", "chatfilter", "stretchedmode",
 		"*+Custom Vital Bars=customvitalbars", "*+thrallhelper", "*+vengeancehelper", "*+unpottedreminder", "timestamp", "keyremapping", "+clanchat=chatchannel",
 		"fpscontrol=fps", "*+wildernesslines", "*+linemarkers=linemarker", "*+amuletOfBounty=amuletofbountyalerter", "*+protectitemnotify", "*+example=imbuedheartnotifier", "*+attacktimermetronome", "entityhider",
-		"+agility", "*+timersCaKat=timersca", "*+collectionlogluck");
+		"+agility", "*+timersCaKat=timersca", "*+collectionlogluck", "+poh");
 	/**
 	 * Per group, the keys recorded: those the site's renderer reads (src/lib/replay3d/overlays), nothing else. A group not here records
 	 * only that it's on. Chat Filter's and Chat Fade's word, name and regex lists and Party's party id are never among them.
@@ -799,6 +802,7 @@ class SceneTape {
 		"attacktimermetronome", "showTick|fontSize|countColor|lastColor|fontType|ticksPosition|tickHeightOffset|useZeroBasedTickCount|onlyCountLostTicks|maximumLostTicks|lostTickColor",
 		// Collection Log Luck: its label switches and the numbers its maths reads (raid points, contribution, kills before a buff).
 		"collectionlogluck", "hide_personal_luck_calculation|show_luck_(text|background)_on_collection_log|replace_percentile_with_drycalc_number|barrows_bolt_racks_enabled|avg_[a-z_]{1,40}|num_[a-z_]{1,40}|[a-z]{1,10}_toa_unique_chance|fractured_archive_unique_chance|[a-z_]{1,30}_kc_pre_(d_pick_)?buff2?|sarachnis_kc_before_pristine_spider_silk|demonic_brutus_kc",
+		"poh", "show(Portals|Altar|Glory|RepairStand|Pools|ExitPortal|Spellbook|JewelleryBox|MagicTravel|PortalNexus|DigsitePendant|XericsTalisman|MythicalCape)",
 		"xpglobes", "alignOrbsVertically|enableCustomArcColor|hideMaxed|Orb duration|Orb size|Progress arc color|Progress arc width|Progress orb background color|Progress orb outline color"
 );
 
@@ -1337,12 +1341,80 @@ class SceneTape {
 	}
 
 	/** A map load: the objects come again with it (and are the map's own then). */
-	synchronized void loaded() { locs.clear(); items.clear(); anims.clear(); dr.clear(); live = false; rlc = null; vars.clear(); vars.addAll(BASE_VARS); }
+	synchronized void loaded() { poh.clear(); locs.clear(); items.clear(); anims.clear(); dr.clear(); live = false; rlc = null; vars.clear(); vars.addAll(BASE_VARS); }
 
 	/** live: the map has loaded (logged in); objects that come or go from then on are the scene changing, not loading. */
 	volatile boolean live;
 	/** Objects the map loaded that went since (ToB's Nylocas pillars, chest-room covers): [id, x, y, plane, config]... */
 	final List<int[]> dr = new ArrayList<>();
+
+	/** The Player-owned House plugin's objects (PohPlugin.pohObjects): those with a minimap icon, as they came and went. */
+	final Map<TileObject, net.runelite.client.plugins.poh.PohIcons> poh = new HashMap<>();
+	/** Each POH icon's picture hash (its PNG in ims once, within the plugin sprites' budget). */
+	final Map<net.runelite.client.plugins.poh.PohIcons, String> pohImg = new EnumMap<>(net.runelite.client.plugins.poh.PohIcons.class);
+
+	/** A game or wall decoration object came (add) or went: kept when the POH plugin has an icon for it, as the plugin keeps it. */
+	synchronized void poh(TileObject o, boolean add) {
+		var i = add ? net.runelite.client.plugins.poh.PohIcons.getIcon(o.getId()) : null;
+		if (i == null) poh.remove(o);
+		else if (poh.size() < 200) poh.put(o, i);
+	}
+
+	/** The icon switch (PohConfig) each POH icon is shown by, as PohOverlay.updateConfig reads them. */
+	static String pohSwitch(net.runelite.client.plugins.poh.PohIcons i) {
+		switch (i) {
+			case ALTAR: return "showAltar";
+			case GLORY: return "showGlory";
+			case REPAIR: return "showRepairStand";
+			case POOLS: return "showPools";
+			case EXITPORTAL: return "showExitPortal";
+			case SPELLBOOKALTAR: return "showSpellbook";
+			case JEWELLERYBOX: return "showJewelleryBox";
+			case MAGICTRAVEL: return "showMagicTravel";
+			case PORTALNEXUS: return "showPortalNexus";
+			case DIGSITEPENDANT: return "showDigsitePendant";
+			case XERICSTALISMAN: return "showXericsTalisman";
+			case MYTHICALCAPE: return "showMythicalCape";
+			default: return "showPortals";
+		}
+	}
+
+	/**
+	 * What the POH plugin's overlay draws on the minimap this tick (PohOverlay.render): each icon shown of the objects on our plane
+	 * within 2350 (local units) of us, as [x, y (world, 1/128 tile: the object's local location), {"$img": hash}, ...]. Empty when
+	 * the plugin is off or there are none.
+	 */
+	List<Object> pohIcons(Map<String, String> rl, WorldView wv, Player me) {
+		var out = new ArrayList<Object>();
+		if (!rl.containsKey("poh") || poh.isEmpty()) return out;
+		var at = me.getLocalLocation();
+		for (var e : poh.entrySet()) {
+			var o = e.getKey();
+			var lp = o.getLocalLocation();
+			if (o.getPlane() != wv.getPlane() || lp == null || at.distanceTo(lp) > 2350 || "false".equals(rl.get("poh." + pohSwitch(e.getValue())))) continue;
+			var h = pohImg.computeIfAbsent(e.getValue(), i -> imagePng(i.getImage()));
+			if (h == null) continue;
+			out.add((wv.getBaseX() << 7) + lp.getX());
+			out.add((wv.getBaseY() << 7) + lp.getY());
+			out.add(Map.of("$img", h));
+		}
+		return out;
+	}
+
+	/** A plugin's picture, hashed as the other plugin sprites; its PNG kept within their budget. Null when it can't be read. */
+	String imagePng(java.awt.image.BufferedImage im) {
+		if (im == null || im.getWidth() < 1 || im.getHeight() < 1 || im.getWidth() > 64 || im.getHeight() > 64) return null;
+		int w = im.getWidth(), ht = im.getHeight();
+		var px = im.getRGB(0, 0, w, ht, null, 0, w);
+		var hash = TapeWriter.imageHash(w, ht, px);
+		if (!ims.containsKey(hash) && psb < PSPRITE_BUDGET) try {
+			var copy = new java.awt.image.BufferedImage(w, ht, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+			copy.setRGB(0, 0, w, ht, px, 0, w);
+			var b = new ByteArrayOutputStream();
+			if (javax.imageio.ImageIO.write(copy, "png", b)) { ims.put(hash, b.toByteArray()); psb += b.size(); }
+		} catch (IOException x) {}
+		return hash;
+	}
 
 	/** An object went: one that came during play leaves dl; one the map loaded joins dr. */
 	synchronized void gone(TileObject o, int config) {
@@ -1551,6 +1623,7 @@ class SceneTape {
 		// The info box images' budget is a recording's: it starts again with the tape.
 		ims.clear();
 		ih.clear();
+		pohImg.clear();
 		ci.clear();
 		ciAt.clear();
 		toDraw.clear();

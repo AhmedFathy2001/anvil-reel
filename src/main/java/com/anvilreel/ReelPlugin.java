@@ -1098,12 +1098,12 @@ public class ReelPlugin extends Plugin {
 	}
 
 	@Subscribe void onProjectileMoved(ProjectileMoved e) { if (recorderOn()) tape.shot(e.getProjectile(), client.getLocalPlayer()); }
-	@Subscribe void onGameObjectSpawned(GameObjectSpawned e) { loc(e.getGameObject(), e.getGameObject().getConfig()); }
-	@Subscribe void onGameObjectDespawned(GameObjectDespawned e) { tape.gone(e.getGameObject(), e.getGameObject().getConfig()); }
+	@Subscribe void onGameObjectSpawned(GameObjectSpawned e) { loc(e.getGameObject(), e.getGameObject().getConfig()); tape.poh(e.getGameObject(), true); }
+	@Subscribe void onGameObjectDespawned(GameObjectDespawned e) { tape.gone(e.getGameObject(), e.getGameObject().getConfig()); tape.poh(e.getGameObject(), false); }
 	@Subscribe void onWallObjectSpawned(WallObjectSpawned e) { loc(e.getWallObject(), e.getWallObject().getConfig()); }
 	@Subscribe void onWallObjectDespawned(WallObjectDespawned e) { tape.gone(e.getWallObject(), e.getWallObject().getConfig()); }
-	@Subscribe void onDecorativeObjectSpawned(DecorativeObjectSpawned e) { loc(e.getDecorativeObject(), e.getDecorativeObject().getConfig()); }
-	@Subscribe void onDecorativeObjectDespawned(DecorativeObjectDespawned e) { tape.gone(e.getDecorativeObject(), e.getDecorativeObject().getConfig()); }
+	@Subscribe void onDecorativeObjectSpawned(DecorativeObjectSpawned e) { loc(e.getDecorativeObject(), e.getDecorativeObject().getConfig()); tape.poh(e.getDecorativeObject(), true); }
+	@Subscribe void onDecorativeObjectDespawned(DecorativeObjectDespawned e) { tape.gone(e.getDecorativeObject(), e.getDecorativeObject().getConfig()); tape.poh(e.getDecorativeObject(), false); }
 	@Subscribe void onGroundObjectSpawned(GroundObjectSpawned e) { loc(e.getGroundObject(), e.getGroundObject().getConfig()); }
 	@Subscribe void onGroundObjectDespawned(GroundObjectDespawned e) { tape.gone(e.getGroundObject(), e.getGroundObject().getConfig()); }
 	@Subscribe void onItemSpawned(ItemSpawned e) { tape.item(e.getItem(), e.getTile().getWorldLocation(), true); }
