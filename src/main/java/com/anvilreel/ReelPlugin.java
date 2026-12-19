@@ -745,7 +745,10 @@ public class ReelPlugin extends Plugin {
 			return;
 		}
 		if (e != null) {
-			if (!ReelApi.webhookOk(config.webhook())) return;
+			if (!ReelApi.webhookOk(config.webhook())) {
+				tell(msg("clipLater"));
+				return;
+			}
 			// Over Discord's limit: the caption alone, with what to change.
 			byte[] bytes = c.bytes > ReelApi.WEBHOOK_MAX_BYTES ? null : read(f);
 			try {
@@ -772,12 +775,12 @@ public class ReelPlugin extends Plugin {
 		}
 		for (int i = 0; i < 2; i++) try {
 			int code = ClipOrders.send(token, () -> orders.token(key), t -> api.postClip(f.getFileName(), bytes, t));
-			if (code == 200 || code == 204 || code == 413) k.uploaded(c);
+			if (code / 100 == 2 || code == 413) k.uploaded(c);
 			// Its token is gone with no newer one: the backlog asks again, never marked uploaded.
 			else letGo(List.of(c));
 			// Recording closed on Anvil meanwhile: the clip stays on this PC, nothing said.
 			if (code == 409) return;
-			tell(msg(Set.of(200, 204, 410, 413, 503, 507).contains(code) ? "clip." + code : "clip.other", code));
+			tell(msg(Set.of(200, 201, 204, 410, 413, 503, 507).contains(code) ? "clip." + code : "clip.other", code));
 			return;
 		} catch (IOException x) {
 			if (i == 1) {

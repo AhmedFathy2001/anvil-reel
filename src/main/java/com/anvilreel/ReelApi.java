@@ -170,8 +170,12 @@ class ReelApi {
 	/** POST /api/plugin/clip: an OBS clip under the site's one-use token for it. The status. */
 	int postClip(String name, byte[] data, String clipToken) throws IOException { return postClip(name, data, clipToken, false); }
 
-	/** backlog: a clip kept on this PC, refused 507 rather than making room. */
-	int postClip(String name, byte[] data, String clipToken, boolean backlog) throws IOException { return (int) sendClip(name, data, clipToken, backlog)[0]; }
+	/** backlog: a clip kept on this PC, refused 507 rather than making room. 201: kept on the site, posted nowhere (200 {kept}). */
+	int postClip(String name, byte[] data, String clipToken, boolean backlog) throws IOException {
+		var r = sendClip(name, data, clipToken, backlog);
+		var o = (JsonObject) r[1];
+		return (int) r[0] == 200 && o != null && o.has("kept") && o.get("kept").getAsBoolean() ? 201 : (int) r[0];
+	}
 
 	/** The same, with the reply: {status, body}. */
 	Object[] sendClip(String name, byte[] data, String clipToken, boolean backlog) throws IOException { return sendClipAs(name, data, clipToken, backlog, rsn, accountHash); }
