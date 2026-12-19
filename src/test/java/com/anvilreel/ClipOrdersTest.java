@@ -62,8 +62,8 @@ public class ClipOrdersTest {
 	}
 
 	@Test public void savedAtOnceOnlyForTheKindsThePersonClips() {
-		var all = Set.of("pet", "drop", "chest", "death", "ca", "level", "clog", "kill", "pb", "raid");
-		for (var k : List.of("kill", "pb", "pet", "clog", "death", "ca")) {
+		var all = Set.of("pet", "drop", "chest", "death", "ca", "level", "clog", "kill", "pb", "raid", "pk", "lootkey");
+		for (var k : List.of("kill", "pb", "pet", "clog", "death", "ca", "pk")) {
 			assertTrue(k, ClipOrders.saveNow(ev(k), all, 1));
 			assertFalse(k + " off", ClipOrders.saveNow(ev(k), Set.of(), 1));
 		}
@@ -74,6 +74,10 @@ public class ClipOrdersTest {
 		assertFalse(ClipOrders.saveNow(ev("chest", "purple", false), all, 1));
 		assertTrue(ClipOrders.saveNow(ev("drop", "valueGp", 2_000_000), all, 1_000_000));
 		assertFalse(ClipOrders.saveNow(ev("drop", "valueGp", 20_000), all, 1_000_000));
+		assertTrue(ClipOrders.saveNow(ev("lootkey", "valueGp", 2_000_000), all, 1_000_000));
+		assertFalse(ClipOrders.saveNow(ev("lootkey", "valueGp", 20_000), all, 1_000_000));
+		assertFalse("no value", ClipOrders.saveNow(ev("lootkey"), all, 1));
+		assertFalse(ClipOrders.saveNow(ev("lootkey", "valueGp", 2_000_000), Set.of("drop"), 1));
 		assertFalse("levels: the site decides", ClipOrders.saveNow(ev("level"), all, 1));
 	}
 

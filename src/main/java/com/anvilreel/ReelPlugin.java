@@ -524,11 +524,22 @@ public class ReelPlugin extends Plugin {
 				break;
 			default:
 		}
+		if (e.getType() == ChatMessageType.CLAN_MESSAGE || e.getType() == ChatMessageType.CLAN_GIM_MESSAGE || e.getType() == ChatMessageType.GAMEMESSAGE) {
+			var lp = client.getLocalPlayer();
+			moments.lootKey(plain, lp == null ? null : lp.getName(), now());
+		}
 	}
 
 	@Subscribe
 	void onActorDeath(ActorDeath e) {
 		if (e.getActor() == client.getLocalPlayer()) moments.death(raidHere(), now());
+		else if (e.getActor() instanceof Player) {
+			var wv = client.getTopLevelWorldView();
+			var at = client.getLocalPlayer() == null ? null : client.getLocalPlayer().getWorldLocation();
+			boolean dangerous = Moments.dangerousPvp(client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1, client.getWorldType(),
+				client.getVarbitValue(VarbitID.BR_INGAME) == 1 || wv != null && wv.isInstance(), at == null ? -1 : at.getRegionID());
+			moments.playerDied(Text.removeTags(e.getActor().getName()), dangerous, now());
+		}
 		if (recorderOn()) tape.died(e.getActor());
 	}
 
@@ -1112,6 +1123,7 @@ public class ReelPlugin extends Plugin {
 	void onHitsplatApplied(HitsplatApplied e) {
 		var self = client.getLocalPlayer();
 		if (e.getActor() == self) moments.hit(now());
+		else if (e.getActor() instanceof Player && e.getHitsplat().isMine()) moments.hitPlayer(Text.removeTags(e.getActor().getName()), now());
 		tape.hit(e.getActor(), e.getHitsplat(), self, client.getGameCycle());
 	}
 

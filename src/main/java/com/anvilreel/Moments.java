@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import java.time.Instant;
 import java.util.*;
 import java.util.regex.*;
+import net.runelite.api.WorldType;
 import net.runelite.api.gameval.ItemID;
 
 /**
@@ -17,7 +18,7 @@ import net.runelite.api.gameval.ItemID;
  * {@link #PAIR_MS} for its time (see {@link #flush}), and a pet or drop right after a kill names it.
  */
 class Moments {
-	static final long PAIR_MS = 1_500, NAMES_MS = 6_000, CAUSE_MS = 10_000, WIPE_MS = 12_000;
+	static final long PAIR_MS = 1_500, NAMES_MS = 6_000, CAUSE_MS = 10_000, WIPE_MS = 12_000, PK_MS = 6_000, KEY_MS = 10_000;
 
 	static final Pattern KC = Pattern.compile("^Your (?:completed |subdued )?(?<name>.+?) (?:kill |completion |success |chest )?count is: (?<n>[\\d,]+)"),
 		TIME = Pattern.compile("(?<!\\d)(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.(\\d{1,2}))?"),
@@ -31,7 +32,14 @@ class Moments {
 		DROP = Pattern.compile("^(?:Valuable|Untradeable) drop: (?:(?<qty>[\\d,]+) x )?(?<item>.+?)(?: \\((?<gp>[\\d,]+) coins\\))?\\.?$"),
 		CA = Pattern.compile("^Congratulations, you've completed an? (?<tier>\\w+) combat task: (?<task>.+?)\\.?(?: \\(\\d+ points?\\)\\.?)?$"),
 		LEVEL = Pattern.compile("you(?:'ve|’ve)? just advanced (?:your|an?) (?<skill>\\w+) level\\. You are now level (?<level>\\d+)"),
-		WIPE = Pattern.compile("(?i)^your party (?:has )?(?:failed|been wiped|has fallen)|^your party has all died");
+		WIPE = Pattern.compile("(?i)^your party (?:has )?(?:failed|been wiped|has fallen)|^your party has all died"),
+		// The game's broadcast (clan, GIM): "Name has opened a loot key worth 245,003 coins!" (the number can come blank).
+		LOOT_KEY = Pattern.compile("^(?<who>.+?) has opened a loot key worth (?<gp>[\\d,]+)? *coins!?$");
+
+	/** World types whose fights are never a PK, wherever they are. */
+	static final Set<WorldType> SAFE_WORLDS = EnumSet.of(WorldType.DEADMAN, WorldType.PVP_ARENA, WorldType.LAST_MAN_STANDING);
+	/** Castle Wars' arena, above and below ground (its lobby on a PvP world is real PvP). */
+	static final Set<Integer> SAFE_REGIONS = Set.of(9520, 9620);
 
 	/** The raid a completion count names. */
 	static final Map<String, String> RAIDS = Map.of("chambers of xeric", "cox", "theatre of blood", "tob", "tombs of amascut", "toa");
@@ -53,7 +61,9 @@ class Moments {
 	long attackedAt, hitAt, deathAt;
 	String deathRaid;
 	boolean wipeSent;
-	long chestAt = Long.MIN_VALUE / 2;
+	long chestAt = Long.MIN_VALUE / 2, keyAt = Long.MIN_VALUE / 2;
+	/** Players we hit lately (lower case) and when: one dying soon after is our kill. */
+	final Map<String, Long> hitPlayers = new HashMap<>();
 	int seq;
 
 	/** A chat line (tags already removed). The events it completes come out of {@link #flush}. */
@@ -104,6 +114,39 @@ class Moments {
 			return;
 		}
 		if (WIPE.matcher(line).find() && raid != null) wipe(raid, now);
+	}
+
+	/** A broadcast (clan, GIM or game) naming us opening a loot key, once per opening. */
+	synchronized void lootKey(String line, String me, long now) {
+		Matcher m;
+		if (line == null || me == null || !(m = LOOT_KEY.matcher(line.replace('\u00a0', ' '))).find() || now - keyAt < KEY_MS) return;
+		var who = m.group("who");
+		if (!who.equalsIgnoreCase("You") && !who.equalsIgnoreCase(me.replace('\u00a0', ' '))) return;
+		keyAt = now;
+		out.add(ev("lootkey", now, "valueGp", m.group("gp") == null ? null : Long.parseLong(m.group("gp").replace(",", ""))));
+	}
+
+	/** We landed a hit on another player. */
+	synchronized void hitPlayer(String name, long now) {
+		if (empty(name)) return;
+		hitPlayers.values().removeIf(t -> now - t > PK_MS);
+		hitPlayers.put(name.replace('\u00a0', ' ').toLowerCase(Locale.ROOT), now);
+	}
+
+	/** Another player died: ours (a pk) when we hit them within {@link #PK_MS}, in dangerous PvP only. */
+	synchronized void playerDied(String name, boolean dangerous, long now) {
+		if (empty(name)) return;
+		name = name.replace('\u00a0', ' ');
+		var t = hitPlayers.remove(name.toLowerCase(Locale.ROOT));
+		if (t != null && now - t <= PK_MS && dangerous) out.add(ev("pk", now, "victim", name));
+	}
+
+	/**
+	 * Dangerous PvP, as the Anvil plugin counts a PK: the Wilderness or a PvP world. Never Deadman, PvP Arena or LMS worlds,
+	 * a minigame (LMS in game, or any instance: Soul Wars, PvP Arena fights) or Castle Wars' arena.
+	 */
+	static boolean dangerousPvp(boolean wildy, Set<WorldType> world, boolean minigame, int region) {
+		return (wildy || world.contains(WorldType.PVP)) && Collections.disjoint(world, SAFE_WORLDS) && !minigame && !SAFE_REGIONS.contains(region);
 	}
 
 	/** Something had us as its target (an NPC or a player, by name). */
@@ -206,6 +249,8 @@ class Moments {
 			case "pet":
 			case "clog": return c.clipDrops();
 			case "drop": return c.clipDrops() && e.has("valueGp") && e.get("valueGp").getAsLong() >= ReelConfig.minDropGp(c);
+			case "lootkey": return c.clipDrops() && e.has("valueGp") && e.get("valueGp").getAsLong() >= ReelConfig.minDropGp(c);
+			case "pk": return c.clipPks();
 			case "death": return c.clipDeaths();
 			case "level":
 			case "ca": return c.clipLevels();
@@ -230,6 +275,8 @@ class Moments {
 			case "pet": return who + " got a pet" + (npc.isEmpty() ? "" : " from " + npc);
 			case "clog": return who + " added " + str(e, "itemName") + " to the collection log";
 			case "drop": return who + " got " + str(e, "itemName") + (e.has("valueGp") ? " (" + String.format(Locale.ROOT, "%,d", e.get("valueGp").getAsLong()) + " coins)" : "") + (npc.isEmpty() ? "" : " from " + npc);
+			case "lootkey": return who + " opened a loot key" + (e.has("valueGp") ? " worth " + String.format(Locale.ROOT, "%,d", e.get("valueGp").getAsLong()) + " coins" : "");
+			case "pk": return who + " killed " + str(e, "victim");
 			case "death": return who + " died" + (e.has("cause") ? " to " + str(e, "cause") : "") + (raid.isEmpty() ? "" : " in " + raid);
 			case "level": return who + " reached " + str(e, "level") + " " + str(e, "skill");
 			case "ca": return who + " completed a " + str(e, "tier") + " combat task: " + str(e, "task");

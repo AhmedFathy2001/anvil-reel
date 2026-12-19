@@ -132,12 +132,14 @@ final class ClipOrders {
 			case "raid": return kinds.contains("raid") && "complete".equals(Util.str(e, "stage"));
 			case "wipe": return kinds.contains("raid");
 			case "chest": return kinds.contains("chest") && Util.bool(e, "purple");
-			case "drop": return kinds.contains("drop") && e.has("valueGp") && e.get("valueGp").getAsLong() >= minDropGp;
+			case "drop":
+			case "lootkey": return kinds.contains(kind) && e.has("valueGp") && e.get("valueGp").getAsLong() >= minDropGp;
 			case "kill":
 			case "pb":
 			case "pet":
 			case "clog":
 			case "death":
+			case "pk":
 			case "ca": return kinds.contains(kind);
 			// Levels: the site decides which are news; its order saves them.
 			default: return false;

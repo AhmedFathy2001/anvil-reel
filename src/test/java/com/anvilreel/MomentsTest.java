@@ -152,4 +152,58 @@ public class MomentsTest {
 		m.chat("Your party has failed.", null, at + 1);
 		assertTrue(m.flush(at + 10_000).isEmpty());
 	}
+
+	@Test public void aLootKeyIsReadOffTheBroadcastThatNamesUs() {
+		m.lootKey("Flat\u00a0Pint has opened a loot key worth 245,003 coins!", "Flat Pint", 1_000);
+		assertEquals(245_003, only(m.flush(1_000), "lootkey").get("valueGp").getAsLong());
+		// Clan and GIM both broadcast it: once.
+		m.lootKey("Flat Pint has opened a loot key worth 245,003 coins!", "Flat Pint", 2_000);
+		assertTrue(m.flush(2_000).isEmpty());
+		// Someone else's key, and a near miss.
+		m.lootKey("Gym Main has opened a loot key worth 9,000,000 coins!", "Flat Pint", 30_000);
+		m.lootKey("Flat Pint has opened a chest worth 245,003 coins!", "Flat Pint", 30_000);
+		assertTrue(m.flush(30_000).isEmpty());
+		// The number can come blank: a key, no value (so never over the drop floor).
+		m.lootKey("Flat Pint has opened a loot key worth  coins!", "flat pint", 50_000);
+		assertFalse(only(m.flush(50_000), "lootkey").has("valueGp"));
+	}
+
+	@Test public void aPkNeedsOurHitThenTheirDeathSoonAfter() {
+		m.hitPlayer("Zezima", 1_000);
+		m.playerDied("Zezima", true, 4_000);
+		assertEquals("Zezima", only(m.flush(4_000), "pk").get("victim").getAsString());
+		// Once per death: the hit is used up.
+		m.playerDied("Zezima", true, 4_600);
+		// Died without our hit, or too long after it.
+		m.playerDied("Lynx Titan", true, 5_000);
+		m.hitPlayer("B0aty", 10_000);
+		m.playerDied("B0aty", true, 10_000 + Moments.PK_MS + 1);
+		// Our hit, but not in dangerous PvP.
+		m.hitPlayer("Woox", 30_000);
+		m.playerDied("Woox", false, 31_000);
+		assertTrue(m.flush(40_000).isEmpty());
+	}
+
+	@Test public void onlyTheWildernessAndPvpWorldsAreDangerous() {
+		var none = EnumSet.noneOf(net.runelite.api.WorldType.class);
+		var pvp = EnumSet.of(net.runelite.api.WorldType.PVP);
+		int wildy = 12_088;
+		assertTrue(Moments.dangerousPvp(true, none, false, wildy));
+		assertTrue(Moments.dangerousPvp(false, pvp, false, 12_850));
+		assertFalse(Moments.dangerousPvp(false, none, false, 12_850));
+		// DMM, PvP Arena and LMS worlds never.
+		for (var w : List.of(net.runelite.api.WorldType.DEADMAN, net.runelite.api.WorldType.PVP_ARENA, net.runelite.api.WorldType.LAST_MAN_STANDING))
+			assertFalse(w.name(), Moments.dangerousPvp(true, EnumSet.of(net.runelite.api.WorldType.PVP, w), false, wildy));
+		// LMS in game and Soul Wars or PvP Arena fights (instances), even on a PvP world.
+		assertFalse(Moments.dangerousPvp(false, pvp, true, 13_658));
+		// Castle Wars' arena on a PvP world, above and below ground.
+		assertFalse(Moments.dangerousPvp(false, pvp, false, 9_520));
+		assertFalse(Moments.dangerousPvp(false, pvp, false, 9_620));
+	}
+
+	@Test public void pkAndLootKeyCaptions() {
+		assertEquals("Bob killed Zezima", Moments.caption("Bob", Util.obj("kind", "pk", "victim", "Zezima")));
+		assertEquals("Bob opened a loot key worth 245,003 coins", Moments.caption("Bob", Util.obj("kind", "lootkey", "valueGp", 245_003)));
+		assertEquals("Bob opened a loot key", Moments.caption("Bob", Util.obj("kind", "lootkey")));
+	}
 }

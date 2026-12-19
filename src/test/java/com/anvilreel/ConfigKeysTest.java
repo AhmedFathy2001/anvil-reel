@@ -19,7 +19,7 @@ public class ConfigKeysTest {
 
 	@Test public void keysStay() {
 		var want = List.of("clipKey", "brbKey", "liveChatInGame", "liveClanChat", "obsAdd", "obsPassword", "keepClips", "obsPerWindow",
-			"clipCapGb", "localCapGb", "localRecord", "webhook", "clipPbs", "clipRaids", "clipDrops", "minDropK", "clipKills", "clipDeaths",
+			"clipCapGb", "localCapGb", "localRecord", "webhook", "clipPbs", "clipRaids", "clipDrops", "minDropK", "clipKills", "clipPks", "clipDeaths",
 			"clipLevels", "obsHost", "obsPort", "orderExpirySec", "clipKeep");
 		assertEquals(new HashSet<>(want), keys());
 	}

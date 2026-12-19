@@ -88,7 +88,7 @@ public interface ReelConfig extends Config {
 	@ConfigItem(keyName = "clipRaids", name = "Clip raids", description = "Saves a clip when you finish a raid, wipe, or see a purple chest.", position = 4, section = local)
 	default boolean clipRaids() { return true; }
 
-	@ConfigItem(keyName = "clipDrops", name = "Clip drops", description = "Saves a clip for pets, new collection log slots and valuable drops.", position = 5, section = local)
+	@ConfigItem(keyName = "clipDrops", name = "Clip drops", description = "Saves a clip for pets, new collection log slots, valuable drops and loot keys.", position = 5, section = local)
 	default boolean clipDrops() { return true; }
 
 	@Units("k")
@@ -99,10 +99,13 @@ public interface ReelConfig extends Config {
 	@ConfigItem(keyName = "clipKills", name = "Clip every boss kill", description = "Saves a clip of every boss kill. Off by default: that's a lot of clips.", position = 7, section = local)
 	default boolean clipKills() { return false; }
 
-	@ConfigItem(keyName = "clipDeaths", name = "Clip deaths", description = "Saves a clip when you die.", position = 8, section = local)
+	@ConfigItem(keyName = "clipPks", name = "Clip player kills", description = "Saves a clip when you kill a player in the Wilderness or on a PvP world.", position = 8, section = local)
+	default boolean clipPks() { return true; }
+
+	@ConfigItem(keyName = "clipDeaths", name = "Clip deaths", description = "Saves a clip when you die.", position = 9, section = local)
 	default boolean clipDeaths() { return false; }
 
-	@ConfigItem(keyName = "clipLevels", name = "Clip level-ups and combat tasks", description = "Saves a clip when you level up or finish a combat task.", position = 9, section = local)
+	@ConfigItem(keyName = "clipLevels", name = "Clip level-ups and combat tasks", description = "Saves a clip when you level up or finish a combat task.", position = 10, section = local)
 	default boolean clipLevels() { return false; }
 
 	// ---- Advanced ----
