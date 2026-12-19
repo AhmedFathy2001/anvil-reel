@@ -153,19 +153,20 @@ public class MomentsTest {
 		assertTrue(m.flush(at + 10_000).isEmpty());
 	}
 
-	@Test public void aLootKeyIsReadOffTheBroadcastThatNamesUs() {
-		m.lootKey("Flat\u00a0Pint has opened a loot key worth 245,003 coins!", "Flat Pint", 1_000);
+	@Test public void aLootKeyIsTheLootTrackersLootChest() {
+		assertTrue(Moments.isLootKey("Loot Chest"));
+		assertTrue(Moments.isLootKey("Wilderness loot key"));
+		assertFalse(Moments.isLootKey("Barrows"));
+		assertFalse(Moments.isLootKey(null));
+		m.lootKey(245_003, 1_000);
 		assertEquals(245_003, only(m.flush(1_000), "lootkey").get("valueGp").getAsLong());
-		// Clan and GIM both broadcast it: once.
-		m.lootKey("Flat Pint has opened a loot key worth 245,003 coins!", "Flat Pint", 2_000);
-		assertTrue(m.flush(2_000).isEmpty());
-		// Someone else's key, and a near miss.
-		m.lootKey("Gym Main has opened a loot key worth 9,000,000 coins!", "Flat Pint", 30_000);
-		m.lootKey("Flat Pint has opened a chest worth 245,003 coins!", "Flat Pint", 30_000);
-		assertTrue(m.flush(30_000).isEmpty());
-		// The number can come blank: a key, no value (so never over the drop floor).
-		m.lootKey("Flat Pint has opened a loot key worth  coins!", "flat pint", 50_000);
-		assertFalse(only(m.flush(50_000), "lootkey").has("valueGp"));
+	}
+
+	@Test public void aLootKeyClipsSignedOutOnlyOverTheSmallestDrop() {
+		var c = (ReelConfig) java.lang.reflect.Proxy.newProxyInstance(ReelConfig.class.getClassLoader(), new Class<?>[]{ReelConfig.class},
+			(p, meth, args) -> meth.getName().equals("minDropK") ? 1_000 : meth.getName().equals("clipDrops") ? true : null);
+		assertTrue(Moments.clipLocally(Util.obj("kind", "lootkey", "valueGp", 2_000_000), c));
+		assertFalse(Moments.clipLocally(Util.obj("kind", "lootkey", "valueGp", 245_003), c));
 	}
 
 	@Test public void aPkNeedsOurHitThenTheirDeathSoonAfter() {

@@ -18,7 +18,7 @@ import net.runelite.api.gameval.ItemID;
  * {@link #PAIR_MS} for its time (see {@link #flush}), and a pet or drop right after a kill names it.
  */
 class Moments {
-	static final long PAIR_MS = 1_500, NAMES_MS = 6_000, CAUSE_MS = 10_000, WIPE_MS = 12_000, PK_MS = 6_000, KEY_MS = 10_000;
+	static final long PAIR_MS = 1_500, NAMES_MS = 6_000, CAUSE_MS = 10_000, WIPE_MS = 12_000, PK_MS = 6_000;
 
 	static final Pattern KC = Pattern.compile("^Your (?:completed |subdued )?(?<name>.+?) (?:kill |completion |success |chest )?count is: (?<n>[\\d,]+)"),
 		TIME = Pattern.compile("(?<!\\d)(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?:\\.(\\d{1,2}))?"),
@@ -32,9 +32,7 @@ class Moments {
 		DROP = Pattern.compile("^(?:Valuable|Untradeable) drop: (?:(?<qty>[\\d,]+) x )?(?<item>.+?)(?: \\((?<gp>[\\d,]+) coins\\))?\\.?$"),
 		CA = Pattern.compile("^Congratulations, you've completed an? (?<tier>\\w+) combat task: (?<task>.+?)\\.?(?: \\(\\d+ points?\\)\\.?)?$"),
 		LEVEL = Pattern.compile("you(?:'ve|’ve)? just advanced (?:your|an?) (?<skill>\\w+) level\\. You are now level (?<level>\\d+)"),
-		WIPE = Pattern.compile("(?i)^your party (?:has )?(?:failed|been wiped|has fallen)|^your party has all died"),
-		// The game's broadcast (clan, GIM): "Name has opened a loot key worth 245,003 coins!" (the number can come blank).
-		LOOT_KEY = Pattern.compile("^(?<who>.+?) has opened a loot key worth (?<gp>[\\d,]+)? *coins!?$");
+		WIPE = Pattern.compile("(?i)^your party (?:has )?(?:failed|been wiped|has fallen)|^your party has all died");
 
 	/** World types whose fights are never a PK, wherever they are. */
 	static final Set<WorldType> SAFE_WORLDS = EnumSet.of(WorldType.DEADMAN, WorldType.PVP_ARENA, WorldType.LAST_MAN_STANDING);
@@ -61,7 +59,7 @@ class Moments {
 	long attackedAt, hitAt, deathAt;
 	String deathRaid;
 	boolean wipeSent;
-	long chestAt = Long.MIN_VALUE / 2, keyAt = Long.MIN_VALUE / 2;
+	long chestAt = Long.MIN_VALUE / 2;
 	/** Players we hit lately (lower case) and when: one dying soon after is our kill. */
 	final Map<String, Long> hitPlayers = new HashMap<>();
 	int seq;
@@ -116,15 +114,14 @@ class Moments {
 		if (WIPE.matcher(line).find() && raid != null) wipe(raid, now);
 	}
 
-	/** A broadcast (clan, GIM or game) naming us opening a loot key, once per opening. */
-	synchronized void lootKey(String line, String me, long now) {
-		Matcher m;
-		if (line == null || me == null || !(m = LOOT_KEY.matcher(line.replace('\u00a0', ' '))).find() || now - keyAt < KEY_MS) return;
-		var who = m.group("who");
-		if (!who.equalsIgnoreCase("You") && !who.equalsIgnoreCase(me.replace('\u00a0', ' '))) return;
-		keyAt = now;
-		out.add(ev("lootkey", now, "valueGp", m.group("gp") == null ? null : Long.parseLong(m.group("gp").replace(",", ""))));
+	/** Whether RuneLite's loot tracker names this loot a Wilderness loot key's (opened at the Loot Chest). */
+	static boolean isLootKey(String source) {
+		var s = source == null ? "" : source.toLowerCase(Locale.ROOT);
+		return s.equals("loot chest") || s.contains("loot key");
 	}
+
+	/** We opened a loot key: its contents' worth, at GE prices. */
+	synchronized void lootKey(long valueGp, long now) { out.add(ev("lootkey", now, "valueGp", valueGp)); }
 
 	/** We landed a hit on another player. */
 	synchronized void hitPlayer(String name, long now) {

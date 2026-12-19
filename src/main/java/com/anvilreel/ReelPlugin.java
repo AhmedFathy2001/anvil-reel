@@ -524,10 +524,15 @@ public class ReelPlugin extends Plugin {
 				break;
 			default:
 		}
-		if (e.getType() == ChatMessageType.CLAN_MESSAGE || e.getType() == ChatMessageType.CLAN_GIM_MESSAGE || e.getType() == ChatMessageType.GAMEMESSAGE) {
-			var lp = client.getLocalPlayer();
-			moments.lootKey(plain, lp == null ? null : lp.getName(), now());
-		}
+	}
+
+	/** RuneLite's loot tracker: a Wilderness loot key opened at the Loot Chest (never LMS's throwaway loot). */
+	@Subscribe
+	void onLootReceived(net.runelite.client.plugins.loottracker.LootReceived e) {
+		if (!Moments.isLootKey(e.getName()) || client.getVarbitValue(VarbitID.BR_INGAME) == 1) return;
+		long gp = 0;
+		for (var i : e.getItems()) gp += (long) itemManager.getItemPrice(i.getId()) * i.getQuantity();
+		moments.lootKey(gp, now());
 	}
 
 	@Subscribe
