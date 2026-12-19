@@ -104,6 +104,7 @@ public class ObsClipsTest
 		assertTrue(obs.roots.contains(rec.replace("\\", "/")) == ObsClips.narrow(rec));
 		obs.onMessage(obs.ws, res("GetInputList", "a", true, "{\"inputs\":[{\"inputName\":\"RL\"}]}"));
 		obs.onMessage(obs.ws, res("GetInputSettings", "RL", true, "{\"inputSettings\":{\"window\":\"RuneLite - Bob:SunAwtFrame:java.exe\"}}"));
+		obs.onMessage(obs.ws, shot("vRL", true));
 		assertEquals(1, asked[0]);
 		assertTrue("the main buffer meanwhile", obs.noSR);
 		assertFalse(sent.stream().anyMatch(m -> m.contains("CreateSourceFilter") || m.contains("CreateScene") || m.contains("CreateInput")));
@@ -276,6 +277,9 @@ public class ObsClipsTest
 		obs.onMessage(obs.ws, res("GetInputSettings", "Mic", true, "{\"inputSettings\":{\"device_id\":\"default\"}}"));
 		assertNull(obs.src);
 		obs.onMessage(obs.ws, res("GetInputSettings", "RL", true, "{\"inputSettings\":{\"capture_window\":\"123\\r\\nRuneLite - Bob\\r\\nRuneLite\"}}"));
+		assertNull("not until its picture is checked", obs.src);
+		assertTrue(sent.get(sent.size() - 1).contains("GetSourceScreenshot") && sent.get(sent.size() - 1).contains("\"requestId\":\"vRL\""));
+		obs.onMessage(obs.ws, shot("vRL", true));
 		assertEquals("RL", obs.src);
 		return obs;
 	}
@@ -308,6 +312,7 @@ public class ObsClipsTest
 		obs.onMessage(obs.ws, res("CreateSourceFilter", "a", false, "{}").replace("605", "601"));
 		assertFalse("already there is fine", obs.noSR);
 		obs.save("t");
+		obs.onMessage(obs.ws, shot("s", true));
 		String v = sent.get(sent.size() - 1);
 		assertTrue(v, v.contains("CallVendorRequest") && v.contains("\"vendorName\":\"source-record\"") && v.contains("\"requestType\":\"replay_buffer_save\"") && v.contains("{\"source\":\"RL\",\"filter\":\"Anvil clips\"}"));
 		obs.onMessage(obs.ws, "{\"op\":5,\"d\":{\"eventType\":\"ReplayBufferSaved\",\"eventData\":{\"savedReplayPath\":\"/main.mp4\"}}}");
@@ -321,6 +326,7 @@ public class ObsClipsTest
 		// A failed vendor request falls back to the main buffer, checked live first.
 		obs.batch = null;
 		obs.save("u");
+		obs.onMessage(obs.ws, shot("s", true));
 		obs.onMessage(obs.ws, res("CallVendorRequest", "a", false, "{}"));
 		assertTrue(sent.get(sent.size() - 1).contains("GetSourceActive"));
 		obs.close();
@@ -333,12 +339,14 @@ public class ObsClipsTest
 		ObsClips obs = identified(sent, got, false);
 		int n = sent.size();
 		obs.save("t");
-		String q = sent.get(n);
+		obs.onMessage(obs.ws, shot("s", true));
+		String q = sent.get(n + 1);
 		assertTrue(q, q.contains("GetSourceActive") && q.contains("\"sourceName\":\"RL\""));
 		obs.onMessage(obs.ws, res("GetSourceActive", "a", true, "{\"videoActive\":false,\"videoShowing\":true}"));
-		assertEquals("nothing saved", n + 1, sent.size());
+		assertEquals("nothing saved", n + 2, sent.size());
 		assertNull(obs.batch);
 		obs.save("u");
+		obs.onMessage(obs.ws, shot("s", true));
 		obs.onMessage(obs.ws, res("GetSourceActive", "a", true, "{\"videoActive\":true,\"videoShowing\":true}"));
 		assertTrue(sent.get(sent.size() - 1).contains("SaveReplayBuffer"));
 		obs.onMessage(obs.ws, "{\"op\":5,\"d\":{\"eventType\":\"ReplayBufferSaved\",\"eventData\":{\"savedReplayPath\":\"/c/main.mp4\"}}}");
@@ -360,6 +368,7 @@ public class ObsClipsTest
 		assertTrue(obs.noSR);
 		assertEquals(ObsClips.SR, ObsClips.warn);
 		obs.save("t");
+		obs.onMessage(obs.ws, shot("s", true));
 		assertTrue(sent.get(sent.size() - 1).contains("GetSourceActive"));
 		obs.onMessage(obs.ws, "{\"op\":5,\"d\":{\"eventType\":\"ReplayBufferStateChanged\",\"eventData\":{\"outputActive\":true}}}");
 		assertEquals("the buffer turning on keeps it", ObsClips.SR, ObsClips.warn);
@@ -398,5 +407,98 @@ public class ObsClipsTest
 		assertTrue("no Identify sent", sent.isEmpty());
 		assertNull(obs.ws);
 		obs.close();
+	}
+
+	/** GetSourceScreenshot's answer: a picture, or OBS's 702 for a 0x0 source (a capture of a missing or hidden window). */
+	static String shot(String id, boolean ok)
+	{
+		return ok ? res("GetSourceScreenshot", id, true, "{\"imageData\":\"data:image/png;base64,AA\"}")
+			: "{\"op\":7,\"d\":{\"requestType\":\"GetSourceScreenshot\",\"requestId\":\"" + id + "\",\"requestStatus\":{\"result\":false,\"code\":702,\"comment\":\"Failed to render screenshot.\"}}}";
+	}
+
+	/** OBS's inputs as recorded on Linux: two xcomposite captures titled "RuneLite - Drenvox" (the launcher client, a dev client) and one of an alt. */
+	static ObsClips twoSameTitle(List<String> sent, List<String> said, String us)
+	{
+		ObsClips obs = new ObsClips(null, (p, t) -> {});
+		obs.us = us;
+		obs.say = said::add;
+		obs.ws = fake(sent);
+		obs.tick(true, false, "Drenvox", "localhost", 4455, "");
+		obs.onMessage(obs.ws, "{\"op\":2,\"d\":{}}");
+		obs.onMessage(obs.ws, res("GetInputList", "a", true, "{\"inputs\":[{\"inputName\":\"Runelite\",\"inputKind\":\"xcomposite_input\"},{\"inputName\":\"Runelite dev 2\",\"inputKind\":\"xcomposite_input\"},{\"inputName\":\"Runelite dev\",\"inputKind\":\"xcomposite_input\"}]}"));
+		obs.onMessage(obs.ws, res("GetInputSettings", "Runelite", true, "{\"inputKind\":\"xcomposite_input\",\"inputSettings\":{\"capture_window\":\"92274755\\r\\nRuneLite - Drenvox\\r\\nnet-runelite-client-RuneLite\"}}"));
+		obs.onMessage(obs.ws, res("GetInputSettings", "Runelite dev 2", true, "{\"inputKind\":\"xcomposite_input\",\"inputSettings\":{\"capture_window\":\"169869361\\r\\nRuneLite - Drenvox\\r\\ncom-anvilreel-DevClient\"}}"));
+		obs.onMessage(obs.ws, res("GetInputSettings", "Runelite dev", true, "{\"inputKind\":\"xcomposite_input\",\"inputSettings\":{\"capture_window\":\"41943173\\r\\nRuneLite - Drenvox mdps\\r\\ncom-anvil-AnvilPluginTest\"}}"));
+		assertEquals("only the two titled ours are checked", 2, sent.stream().filter(m -> m.contains("GetSourceScreenshot")).count());
+		return obs;
+	}
+
+	@Test
+	public void twoCapturesWithOurTitlePickOurWindowClassEvenWhenListedSecond()
+	{
+		List<String> sent = new ArrayList<>(), said = new ArrayList<>();
+		ObsClips obs = twoSameTitle(sent, said, "com-anvilreel-DevClient");
+		obs.onMessage(obs.ws, shot("vRunelite", true));
+		obs.onMessage(obs.ws, shot("vRunelite dev 2", true));
+		assertEquals("Runelite dev 2", obs.src);
+		assertEquals(List.of(), said);
+		// The launcher client picks its own, even when it has no picture: that's said, and nothing is saved from another client.
+		sent.clear();
+		obs = twoSameTitle(sent, said, "net-runelite-client-RuneLite");
+		obs.onMessage(obs.ws, shot("vRunelite", false));
+		obs.onMessage(obs.ws, shot("vRunelite dev 2", true));
+		assertEquals("Runelite", obs.src);
+		assertEquals(1, said.size());
+		assertTrue(said.get(0), said.get(0).contains("\"Runelite\" shows nothing"));
+	}
+
+	@Test
+	public void withoutAClassTheCaptureWithAPictureWinsAndTiesTakeTheFirst()
+	{
+		List<String> sent = new ArrayList<>(), said = new ArrayList<>();
+		ObsClips obs = twoSameTitle(sent, said, null);
+		obs.onMessage(obs.ws, shot("vRunelite", false));
+		obs.onMessage(obs.ws, shot("vRunelite dev 2", true));
+		assertEquals("the dead window loses", "Runelite dev 2", obs.src);
+		sent.clear();
+		obs = twoSameTitle(sent, said, null);
+		obs.onMessage(obs.ws, shot("vRunelite dev 2", true));
+		obs.onMessage(obs.ws, shot("vRunelite", true));
+		assertEquals("a tie: the first in OBS's list", "Runelite", obs.src);
+		assertEquals(List.of(), said);
+	}
+
+	@Test
+	public void aSourceWithNoPictureIsNeverClippedNorTheMainBufferInstead()
+	{
+		List<String> sent = new ArrayList<>(), said = new ArrayList<>(), got = new ArrayList<>();
+		for (boolean perWin : new boolean[]{false, true})
+		{
+			sent.clear();
+			ObsClips obs = identified(sent, got, perWin);
+			obs.say = said::add;
+			sent.clear();
+			obs.save("t");
+			assertTrue(sent.get(0).contains("GetSourceScreenshot") && sent.get(0).contains("\"requestId\":\"s\""));
+			obs.onMessage(obs.ws, shot("s", false));
+			assertFalse(sent.stream().anyMatch(m -> m.contains("SaveReplayBuffer") || m.contains("replay_buffer_save") || m.contains("GetSourceActive")));
+			assertNull(obs.batch);
+			assertTrue(said.get(said.size() - 1), said.get(said.size() - 1).startsWith("Clip skipped: OBS's source \"RL\" shows nothing"));
+			assertTrue("ours is looked for again", sent.get(sent.size() - 1).contains("GetInputList"));
+			obs.close();
+		}
+		assertEquals(List.of(), got);
+	}
+
+	@Test
+	public void ourWindowClassComesFromTheMainClass()
+	{
+		assertEquals("net-runelite-client-RuneLite", ObsClips.cls("net.runelite.client.RuneLite --insecure-write-credentials"));
+		assertEquals("com-anvilreel-DevClient", ObsClips.cls("com.anvilreel.DevClient"));
+		assertNull(ObsClips.cls("/opt/RuneLite.jar"));
+		assertNull(ObsClips.cls(""));
+		assertEquals(2, ObsClips.score("1\r\nRuneLite - Bob\r\ncom-x-Y", "com-x-Y"));
+		assertEquals(0, ObsClips.score("1\r\nRuneLite - Bob\r\nnet-runelite-client-RuneLite", "com-x-Y"));
+		assertEquals("Windows: every Java window is SunAwtFrame", 1, ObsClips.score(null, "com-x-Y"));
 	}
 }

@@ -73,6 +73,24 @@ class ObsClips extends WebSocketListener {
 	boolean restart;
 	/** Main buffer: was this client in OBS's live scene at the last look (null: not looked yet)? Said once when it isn't. */
 	Boolean seen;
+	/** Inputs in OBS's order; those titled ours, scored (2 per window-class point, +1 with a picture); any RuneLite title seen; the source last said to show nothing. */
+	List<String> names = List.of();
+	final Map<String, Integer> cands = new HashMap<>();
+	boolean rl;
+	String blank;
+	/** This client's X window class: AWT names it after the main class (net-runelite-client-RuneLite); null when unknown. */
+	String us = cls(System.getProperty("sun.java.command", ""));
+
+	static String cls(String cmd) {
+		var m = cmd.split(" ")[0];
+		return m.isEmpty() || m.contains("/") || m.contains("\\") || m.endsWith(".jar") ? null : m.replace('.', '-');
+	}
+
+	/** A capture's window class against ours: 2 the same, 0 another client's, 1 can't tell (Windows' "title:SunAwtFrame:exe" is every Java window's). */
+	static int score(String cw, String us) {
+		var p = cw == null ? new String[0] : cw.split("\r\n");
+		return p.length < 3 || us == null ? 1 : p[2].equals(us) ? 2 : 0;
+	}
 
 	/** Executor, every 5s: connect while {@code on} (a failure waits 5s: OBS opened later is found quickly), close when not. */
 	synchronized void tick(boolean on, boolean perWin, String name, String host, int port, String password) {
@@ -95,7 +113,10 @@ class ObsClips extends WebSocketListener {
 			failed(null);
 		}
 		if (!up || ws == null) return;
-		if (again) find(ws);
+		if (again) {
+			src = null;
+			find(ws);
+		}
 		if (off) {
 			if (srStarted && src != null) sr("stop");
 			srStarted = false;
@@ -106,7 +127,6 @@ class ObsClips extends WebSocketListener {
 
 	/** Asks for every input's settings, to find the one capturing our window. */
 	void find(WebSocket w) {
-		src = null;
 		other = false;
 		if (name != null) ask(w, "GetInputList", "a");
 	}
@@ -179,9 +199,39 @@ class ObsClips extends WebSocketListener {
 		batch.add(token);
 		batchAt = now;
 		path = null;
+		// A source with no picture (window closed, or hidden) records black: checked first.
+		if (src != null) ask(ws, "GetSourceScreenshot", "s", "sourceName", src, "imageFormat", "png", "imageWidth", 8);
+		else go();
+	}
+
+	void go() {
 		vend = perWin && src != null && !noSR;
 		if (vend) sr("save");
 		else main(ws);
+	}
+
+	/** Every input has answered: each titled ours is checked for a picture. */
+	void shots(WebSocket w) {
+		left = cands.size();
+		for (var n : cands.keySet()) ask(w, "GetSourceScreenshot", "v" + n, "sourceName", n, "imageFormat", "png", "imageWidth", 8);
+		if (left > 0) return;
+		src = null;
+		other = rl;
+		none(w);
+		shown(w);
+	}
+
+	/** Ours: the best score (our window class first, then a picture), the first in OBS's order on a tie. */
+	void pick(WebSocket w) {
+		String best = null;
+		for (var n : names) if (cands.containsKey(n) && (best == null || cands.get(n) > cands.get(best))) best = n;
+		if (best == null) return;
+		var dark = cands.get(best) % 2 == 0;
+		if (dark && !best.equals(blank)) say.accept(msg("Anvil clips: OBS's source \"{}\" shows nothing (its window isn't open, or it's hidden), so clips are skipped", best));
+		blank = dark ? best : null;
+		if (best.equals(src)) return;
+		if (srStarted && src != null) sr("stop");
+		filter(w, best);
 	}
 
 	/**
@@ -330,22 +380,34 @@ class ObsClips extends WebSocketListener {
 			else if ("GetRecordDirectory".equals(type) && ok(d)) offer(str(data, "recordDirectory"));
 			else if ("GetSourceFilter".equals(type) && ok(d) && !str(obj(data, "filterSettings"), "path").isEmpty()) offer(str(obj(data, "filterSettings"), "path"));
 			else if ("GetInputList".equals(type)) {
-				var all = data.getAsJsonArray("inputs");
-				left = all.size();
-				if (left == 0) none(w);
-				for (var i : all) {
-					var n = str(i.getAsJsonObject(), "inputName");
-					ask(w, "GetInputSettings", n, "inputName", n);
-				}
+				names = new ArrayList<>();
+				cands.clear();
+				rl = false;
+				for (var i : data.getAsJsonArray("inputs")) names.add(str(i.getAsJsonObject(), "inputName"));
+				left = names.size();
+				if (left == 0) shots(w);
+				for (var n : names) ask(w, "GetInputSettings", n, "inputName", n);
 			} else if ("GetInputSettings".equals(type)) {
 				// Window/game capture keep the title in "window" (Windows) or "capture_window" (Linux); Bob mustn't match Bob2.
-				var set = "" + obj(data, "inputSettings");
-				if (src == null && set.contains("RuneLite - ")) other = true;
-				if (src == null && name != null && Pattern.compile("RuneLite - " + Pattern.quote(name.replace('\u00a0', ' ')) + "(?![\\w -])").matcher(set.replace('\u00a0', ' ')).find()) filter(w, rid);
-				else if (--left == 0 && src == null) {
-					none(w);
-					shown(w);
+				// Several with our title (a dev client, two clients on one account): all kept, scored by window class.
+				var s = obj(data, "inputSettings");
+				var set = "" + s;
+				rl |= set.contains("RuneLite - ");
+				if (name != null && Pattern.compile("RuneLite - " + Pattern.quote(name.replace('\u00a0', ' ')) + "(?![\\w -])").matcher(set.replace('\u00a0', ' ')).find()) cands.put(rid, 2 * score(str(s, "capture_window"), us));
+				if (--left == 0) shots(w);
+			} else if ("GetSourceScreenshot".equals(type) && "s".equals(rid)) {
+				// The save's check: no picture, no clip (not from the main buffer either); ours is looked for again.
+				if (ok(d)) go();
+				else {
+					say.accept(msg("Clip skipped: OBS's source \"{}\" shows nothing (its window isn't open, or it's hidden)", src));
+					blank = src;
+					batch = null;
+					find(w);
 				}
+			} else if ("GetSourceScreenshot".equals(type) && cands.containsKey(rid.substring(1))) {
+				// A capture of a missing (or hidden) window is 0x0: OBS can't render it.
+				if (ok(d)) cands.merge(rid.substring(1), 1, Integer::sum);
+				if (--left == 0) pick(w);
 			} else if ("CreateInput".equals(type) && ok(d)) filter(w, "Anvil " + name); else if ("CreateSourceFilter".equals(type) && !ok(d) && !"601".equals(str(obj(d, "requestStatus"), "code"))) {
 				// 601: it's there from before. Anything else: no Source Record, so the main buffer it is.
 				noSR = true;
