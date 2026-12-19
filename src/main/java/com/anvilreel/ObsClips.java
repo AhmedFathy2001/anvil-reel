@@ -52,8 +52,8 @@ class ObsClips extends WebSocketListener {
 	 */
 	final Set<String> roots = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	volatile Consumer<String> trust = r -> {}, confirm = r -> {};
-	/** OBS's replay file names ("Replay 2026-12-12 20-15-03.mkv"; our Source Record filter is set to the same). */
-	static final Pattern REPLAY = Pattern.compile("(?i)Replay [^/\\\\]+\\.(mkv|mp4|mov|webm)");
+	/** OBS's replay file names: "Replay 2026-12-12 20-15-03.mkv", or Source Record's own "2026-12-12 20-15-03.mp4" (it may ignore our name format). */
+	static final Pattern REPLAY = Pattern.compile("(?i)(Replay [^/\\\\]+|[^/\\\\]*\\d{4}-\\d{2}-\\d{2}[^/\\\\]*)\\.(mkv|mp4|mov|webm)");
 	/** May Reel add to OBS (a Source Record filter; a scene with a window capture of this client)? Asked once ({@code ask}) before it does. */
 	volatile boolean mayAdd;
 	volatile Runnable ask = () -> {};

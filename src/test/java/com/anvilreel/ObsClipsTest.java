@@ -34,6 +34,8 @@ public class ObsClipsTest
 		Files.write(outside.toPath(), new byte[]{1, 2, 3});
 		File link = new File(dir, "Replay link.mp4");
 		File named = new File(dir, "holiday.mp4");
+		File sr = new File(dir, "2026-12-19 08-47-19.mp4");
+		Files.write(sr.toPath(), new byte[]{1, 2, 3});
 		Files.write(named.toPath(), new byte[]{1, 2, 3});
 		Files.createSymbolicLink(link.toPath(), outside.toPath());
 
@@ -52,6 +54,7 @@ public class ObsClipsTest
 		assertNull("not OBS's folder", obs.clip("localhost", outside.getPath()));
 		assertNull("a link out of it", obs.clip("localhost", link.getPath()));
 		assertNull("not named as OBS names a replay", obs.clip("localhost", named.getPath()));
+		assertEquals("Source Record's own date-only name", dir.getPath(), obs.clip("localhost", sr.getPath()));
 		assertNull("no way around through ..", obs.clip("localhost", dir.getPath() + File.separator + ".." + File.separator + outside.getName()));
 		assertNull("a relative path", obs.clip("localhost", "clips/a.mp4"));
 		obs.batchAt = System.currentTimeMillis() + 60_000;
