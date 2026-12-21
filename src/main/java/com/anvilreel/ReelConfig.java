@@ -48,7 +48,7 @@ public interface ReelConfig extends Config {
 	@ConfigItem(keyName = "obsAdd", name = "Set up OBS for me", description = "Lets Reel turn on OBS's instant replay (the Replay Buffer) and make it long enough for clips. Reel never touches your scenes. Off: Reel asks before changing anything in OBS.", position = 2, section = obs)
 	default boolean obsAdd() { return false; }
 
-	@ConfigItem(keyName = "keepClips", name = "Move clips into Reel", description = "Moves each clip out of OBS's folder into Reel's own, so Reel can upload it and you keep a copy. Nothing else in OBS's folder is touched. Off: clips stay where OBS put them.", position = 3, section = obs)
+	@ConfigItem(keyName = "keepClips", name = "Move clips into Reel", description = "Moves each clip from Reel's OBS folder into Reel's clips folder, so you keep a copy. Off: clips stay in Reel's OBS folder.", position = 3, section = obs)
 	default boolean keepClips() { return true; }
 
 	@ConfigItem(keyName = "obsPerWindow", name = "Clip only this window", description = "For playing on more than one client at once: each client clips only its own window. Needs the Source Record plugin in OBS. Signed in, this follows your Anvil settings.", position = 4, section = obs)
@@ -122,7 +122,7 @@ public interface ReelConfig extends Config {
 	default int orderExpirySec() { return 5; }
 
 	@Range(min = 0, max = 10_000)
-	@ConfigItem(keyName = "clipKeep", name = "Clips to remember", description = "With clips left in OBS's folder: how many Reel remembers, to upload once you sign in. The files themselves are never touched.", position = 4, section = advanced)
+	@ConfigItem(keyName = "clipKeep", name = "Clips to remember", description = "With clips left in Reel's OBS folder: how many Reel remembers, to upload once you sign in. The files themselves are never touched.", position = 4, section = advanced)
 	default int clipKeep() { return 100; }
 
 	/** Smallest drop to clip, in gp (static: RuneLite's config proxy answers only @ConfigItem methods). */

@@ -9,7 +9,7 @@ Replays, clips and live for [Anvil](https://anvilosrs.com), the home for Old Sch
 ## Getting started
 
 1. Install Anvil Reel from the Plugin Hub.
-2. For clips, open OBS, go to Tools, WebSocket Server Settings, Show Connect Info, and paste the password into Reel's **OBS password** setting. Reel can turn on OBS's Replay Buffer for you, and it never touches your scenes.
+2. For clips, open OBS, go to Tools, WebSocket Server Settings, Show Connect Info, and paste the password into Reel's **OBS password** setting. Reel can turn on OBS's Replay Buffer for you, and it never touches your scenes. Clips are saved in Reel's own folder: Source Record is pointed at it, and for the Replay Buffer Reel asks once before changing OBS's recording path.
 3. To keep replays and clips on your Anvil profile, share them with your clan, or go live, press **Sign in** in Reel's side panel. Sign-in happens in your browser on anvilosrs.com.
 
 Without an Anvil account you can still keep replays on this PC and post OBS clips to a Discord webhook of your own.
@@ -43,7 +43,7 @@ While you're signed out, Reel holds the last minute of play in memory only. When
 
 Recordings are kept in Reel's folder under your RuneLite directory, within the disk space you set. The oldest go first, and any over 14 days old.
 
-When you sign in with recordings saved on this PC, the side panel asks once whether to upload them to Anvil. **Upload** sends them, **Keep on PC** leaves them where they are, and **Delete** removes them (recordings, and OBS clips Reel moved into its own folder). Nothing kept while signed out is uploaded without that press. What was saved while signed in but couldn't go up yet (recorded while Anvil's recording wasn't open, a clip Anvil hadn't answered, your storage full) is retried on its own, but only while you are signed in to the same Anvil account with the same game account logged in. Anything else is asked about, and recordings of another game account are listed only while that account is logged in.
+When you sign in with recordings saved on this PC, the side panel asks once whether to upload them to Anvil. **Upload** sends them, **Keep on PC** leaves them where they are, and **Delete** removes them (recordings, and OBS clips in Reel's folder). Nothing kept while signed out is uploaded without that press. What was saved while signed in but couldn't go up yet (recorded while Anvil's recording wasn't open, a clip Anvil hadn't answered, your storage full) is retried on its own, but only while you are signed in to the same Anvil account with the same game account logged in. Anything else is asked about, and recordings of another game account are listed only while that account is logged in.
 
 They are listed in the side panel under **Saved on this PC**, each with **Export** and **Delete**. **Export** saves one as a single `.anvilreel` file wherever you choose. Exporting sends nothing anywhere. Upload the file on Anvil's Replays page (anvilosrs.com/replays) when you like. A recording uploaded from a file is marked as such and never counts as proof.
 

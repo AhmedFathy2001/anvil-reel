@@ -13,7 +13,7 @@ public class ObsSetupTest {
 		assertEquals("Open OBS, then let Reel talk to it: in OBS click Tools, WebSocket Server Settings, and tick Enable WebSocket server.", ObsSetup.line(ObsSetup.State.UNREACHABLE, 0));
 		assertTrue(ObsSetup.line(ObsSetup.State.BAD_PASSWORD, 0).startsWith("Paste OBS's password"));
 		assertTrue(ObsSetup.line(ObsSetup.State.NO_BUFFER, 0).startsWith("Press Let Reel set it up"));
-		assertTrue(ObsSetup.line(ObsSetup.State.BAD_FOLDER, 0).startsWith("Pick a folder just for clips in OBS"));
+		assertTrue(ObsSetup.line(ObsSetup.State.BAD_FOLDER, 0).startsWith("Save OBS clips in Reel's folder"));
 		assertEquals("OBS is ready: clips keep the last 30 s", ObsSetup.line(ObsSetup.State.READY, 30));
 		assertEquals("OBS is ready", ObsSetup.line(ObsSetup.State.READY, 0));
 	}

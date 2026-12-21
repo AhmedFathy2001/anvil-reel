@@ -19,14 +19,18 @@ public class LocalClipsTest {
 		reel = tmp.getRoot().toPath().resolve("runelite/anvil-reel/clips");
 	}
 
-	LocalClips store(long cap, int keep) { return new LocalClips(Filepath.Unchecked.getRooted(reel), new Gson(), cap, keep); }
+	LocalClips store(long cap, int keep) {
+		var s = new LocalClips(Filepath.Unchecked.getRooted(reel), new Gson(), cap, keep);
+		s.obs = Filepath.Unchecked.getRooted(obsDir);
+		return s;
+	}
 
 	String obsFile(String name, int bytes) throws Exception {
 		Files.write(obsDir.resolve(name), new byte[bytes]);
 		return obsDir.resolve(name).toString();
 	}
 
-	LocalClips.Clip add(LocalClips s, String path, boolean take, JsonObject e, String caption, boolean up, long at) { return s.add(path, obsDir.toString(), take, e, caption, up, at); }
+	LocalClips.Clip add(LocalClips s, String path, boolean take, JsonObject e, String caption, boolean up, long at) { return s.add(Filepath.Unchecked.getRooted(obsDir).join(Paths.get(path).getFileName().toString()), take, e, caption, up, at); }
 
 	static JsonObject pet() { return new JsonParser().parse("{\"kind\":\"pet\",\"itemName\":\"Pet snakeling\"}").getAsJsonObject(); }
 
@@ -89,7 +93,7 @@ public class LocalClipsTest {
 		for (int i = 0; i < 4; i++) add(s, obsFile("r" + i + ".mp4", 10), false, null, null, false, NOW - (10 - i) * 60_000);
 		var w = s.waiting();
 		assertEquals(2, w.size());
-		assertTrue(w.get(0).path.endsWith("r2.mp4"));
+		assertTrue(w.get(0).name.endsWith("r2.mp4"));
 		for (int i = 0; i < 4; i++) assertTrue("files untouched", Files.exists(obsDir.resolve("r" + i + ".mp4")));
 	}
 
@@ -103,7 +107,7 @@ public class LocalClipsTest {
 
 	@Test public void aMoveAcrossDrivesIsACopyCheckedWholeThenTheOriginalDeleted() throws Exception {
 		obsFile("x.mp4", 1234);
-		var src = ObsClips.inside(obsDir.resolve("x.mp4").toString(), obsDir.toString());
+		var src = Filepath.Unchecked.getRooted(obsDir).join("x.mp4");
 		Files.createDirectories(reel);
 		var to = Filepath.Unchecked.getRooted(reel).join("x.mp4");
 		LocalClips.move(src, to);

@@ -22,8 +22,8 @@ import okhttp3.*;
  * moments reply's {@code clips}). This only saves the buffer and hands back the file OBS names.
  * Two clients on one PC: we find the input capturing our window ("RuneLite - name") and either save
  * its own Source Record buffer ({@code me.clipsPerWindow}) or save the main one only while it's live.
- * OBS saves where the player set it up; its folder is never changed. Only the file OBS names for a save
- * we asked for is taken (LocalClips moves it into Reel's folder).
+ * Clips are saved in Reel's own OBS folder (Source Record's path; the replay buffer's recording folder, once the
+ * player agrees). Only the file OBS names for a save we asked for is taken, and only from that folder.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -46,12 +46,16 @@ class ObsClips extends WebSocketListener {
 	/** other: OBS captures another RuneLite client by its title, and nothing captures ours. */
 	boolean perWin, noSR, up, vend, other;
 	/**
-	 * OBS's recording folders the player trusts: the first OBS reported (GetRecordDirectory, our Source Record filter's path),
-	 * then any other only once the player says yes ({@code confirm}); kept by {@code trust}. A clip is only taken from inside
-	 * one. What OBS says is never trusted alone: a peer posing as OBS could name any folder.
+	 * Reel's own OBS folder (set by the plugin): the only place a clip is read from. Source Record is told to save in it;
+	 * the replay buffer's folder is moved to it once the player says yes (move: 0 not asked, 1 yes, 2 no). What OBS says
+	 * is never trusted alone: a peer posing as OBS could name any file, so only a file NAME in this folder is taken.
 	 */
-	final Set<String> roots = java.util.concurrent.ConcurrentHashMap.newKeySet();
-	volatile Consumer<String> trust = r -> {}, confirm = r -> {};
+	volatile Filepath obsDir;
+	volatile int move;
+	volatile Runnable askMove = () -> {};
+	/** OBS's recording folder, once said; moveTried: the folder move was asked of OBS (or the player) on this connection. */
+	String recDir;
+	boolean moveTried;
 	/** OBS's replay file names: "Replay 2026-12-12 20-15-03.mkv", or Source Record's own "2026-12-12 20-15-03.mp4" (it may ignore our name format). */
 	static final Pattern REPLAY = Pattern.compile("(?i)(Replay [^/\\\\]+|[^/\\\\]*\\d{4}-\\d{2}-\\d{2}[^/\\\\]*)\\.(mkv|mp4|mov|webm)");
 	/** May Reel add to OBS (a Source Record filter; a scene with a window capture of this client)? Asked once ({@code ask}) before it does. */
@@ -65,7 +69,7 @@ class ObsClips extends WebSocketListener {
 	/** Where OBS stands, for the setup steps (ObsSetup), and its replay buffer's length (s, 0 unknown). */
 	volatile ObsSetup.State state = ObsSetup.State.UNREACHABLE;
 	volatile int bufferSec;
-	/** OBS's recording folder is one Reel refuses (narrow); the buffer is running; the output mode's settings category. */
+	/** OBS's recording folder is not Reel's; the buffer is running; the output mode's settings category. */
 	boolean folderBad, active;
 	String cat;
 	/** "Let Reel set it up" asked for this buffer length (0: not asked); a running buffer is restarted to take a new length. */
@@ -104,6 +108,7 @@ class ObsClips extends WebSocketListener {
 		if (!perWin && SR.equals(warn)) warn = null;
 		if (!on) close();
 		else if (host == null || host.isBlank()) warn = msg("obsHost");
+		else if (obsDir == null) failed(null);
 		else if (ws == null && now() >= nextTry && !thisPc(host)) failed(null);
 		else if (ws == null && now() >= nextTry) try {
 			pw = password;
@@ -155,6 +160,7 @@ class ObsClips extends WebSocketListener {
 
 	/** Main buffer only: is this client in OBS's live scene? (Source Record records our window whatever is live.) */
 	void shown(WebSocket w) {
+		fallback(w);
 		if (perWin && !noSR || name == null) return;
 		if (src != null) ask(w, "GetSourceActive", "w", "sourceName", src);
 		else if (other) look(false);
@@ -173,6 +179,7 @@ class ObsClips extends WebSocketListener {
 		warn = null;
 		batch = null;
 		nextTry = 0;
+		moveTried = false;
 	}
 
 	synchronized void failed(String why) {
@@ -279,11 +286,9 @@ class ObsClips extends WebSocketListener {
 			shown(w);
 			return;
 		}
-		var set = obj("replay_buffer", true, "replay_duration", 20, "record_mode", 0, "stream_mode", 0, "filename_formatting", "Replay %CCYY-%MM-%DD %hh-%mm-%ss");
+		var set = obj("replay_buffer", true, "replay_duration", 20, "record_mode", 0, "stream_mode", 0, "filename_formatting", "Replay %CCYY-%MM-%DD %hh-%mm-%ss", "path", dirStr());
 		ask(w, "CreateSourceFilter", "a", "sourceName", s, "filterName", F, "filterKind", "source_record_filter", "filterSettings", set);
 		ask(w, "SetSourceFilterSettings", "a", "sourceName", s, "filterName", F, "filterSettings", set);
-		// Where Source Record saves (its own setting): a folder clips may come from.
-		ask(w, "GetSourceFilter", "f", "sourceName", s, "filterName", F);
 		// A running buffer keeps its old folder until restarted.
 		ask(w, "CallVendorRequest", "r", "vendorName", "source-record", "requestType", "replay_buffer_start", "requestData", obj("source", s, "filter", F, "stop_existing", true));
 		srStarted = true;
@@ -353,6 +358,7 @@ class ObsClips extends WebSocketListener {
 				find(w);
 				ask(w, "GetReplayBufferStatus", "a");
 				ask(w, "GetRecordDirectory", "d");
+				moveTried = false;
 			} else if ("GetProfileParameter".equals(type) && ok(d) && ("m".equals(rid) || "M".equals(rid))) {
 				cat = "Advanced".equals(str(data, "parameterValue")) ? "AdvOut" : "SimpleOutput";
 				if ("M".equals(rid) && want > 0) {
@@ -378,8 +384,12 @@ class ObsClips extends WebSocketListener {
 			// The live scene is empty: show ours. A scene with anything in it is the player's, left alone.
 			else if ("GetSceneItemList".equals(type) && "p".equals(rid) && ok(d) && data.getAsJsonArray("sceneItems").size() == 0) ask(w, "SetCurrentProgramScene", "a", "sceneName", "Anvil clips");
 			else if ("CreateInput".equals(type) && "c".equals(rid)) find(w);
-			else if ("GetRecordDirectory".equals(type) && ok(d)) offer(str(data, "recordDirectory"));
-			else if ("GetSourceFilter".equals(type) && ok(d) && !str(obj(data, "filterSettings"), "path").isEmpty()) offer(str(obj(data, "filterSettings"), "path"));
+			else if ("GetRecordDirectory".equals(type) && ok(d)) home(w, str(data, "recordDirectory"));
+			else if ("SetRecordDirectory".equals(type)) {
+				// OBS before 5.3 has no such request: the player is told where to point it.
+				if (ok(d)) home(w, dirStr());
+				else say.accept(msg("obsFolder", dirStr()));
+			}
 			else if ("GetInputList".equals(type)) {
 				names = new ArrayList<>();
 				cands.clear();
@@ -495,27 +505,33 @@ class ObsClips extends WebSocketListener {
 	 * (not a link) of a sane size, made after we asked for the save, inside one of OBS's own recording folders
 	 * (by its real path) -- so a peer posing as OBS can't name some other file. The folder it's in, else null.
 	 */
-	/** A folder OBS reports: never one too broad; the first is kept, a different one waits for the player's yes. */
-	synchronized void offer(String dir) {
-		folderBad = !narrow(dir);
-		if (folderBad && state == ObsSetup.State.READY) state = ObsSetup.State.BAD_FOLDER;
-		if (!folderBad && state == ObsSetup.State.BAD_FOLDER) state = active ? ObsSetup.State.READY : ObsSetup.State.NO_BUFFER;
-		if (folderBad || roots.contains(dir)) return;
-		if (roots.isEmpty()) {
-			roots.add(dir);
-			trust.accept(dir);
-		} else confirm.accept(dir);
+	/** Reel's OBS folder, as OBS is told it (the full path). */
+	String dirStr() { return obsDir.toString(); }
+
+	/** Whether a folder OBS names is Reel's (trailing separators and, on Windows, case aside). */
+	boolean same(String dir) {
+		if (dir == null) return false;
+		var a = norm(dir);
+		var b = norm(dirStr());
+		return OSType.getOSType() == OSType.Windows ? a.equalsIgnoreCase(b) : a.equals(b);
 	}
 
-	/** A folder clips may come from: not a drive's root, not the home folder itself, at least two levels deep (real path). */
-	static boolean narrow(String dir) {
-		try {
-			var r = java.nio.file.Paths.get(dir).toRealPath();
-			var home = java.nio.file.Paths.get(System.getProperty("user.home")).toRealPath();
-			return r.getNameCount() >= 2 && !r.equals(home) && !home.startsWith(r);
-		} catch (Exception e) {
-			return false;
-		}
+	/** OBS's recording folder, as it says it: Reel's, or (replay buffer only) to be moved there once the player has said yes. */
+	synchronized void home(WebSocket w, String dir) {
+		recDir = dir;
+		folderBad = !same(dir);
+		if (folderBad && state == ObsSetup.State.READY) state = ObsSetup.State.BAD_FOLDER;
+		if (!folderBad && state == ObsSetup.State.BAD_FOLDER) state = active ? ObsSetup.State.READY : ObsSetup.State.NO_BUFFER;
+		fallback(w);
+	}
+
+	/** The replay buffer saves in OBS's recording folder: Reel's, once the player agrees (asked once). Source Record needs none of this. */
+	void fallback(WebSocket w) {
+		if (!folderBad || moveTried || perWin && !noSR || w != ws) return;
+		moveTried = true;
+		if (move == 1) ask(w, "SetRecordDirectory", "m", "recordDirectory", dirStr());
+		else if (move == 0) askMove.run();
+		else say.accept(msg("obsFolder", dirStr()));
 	}
 
 	/** OBS on this computer: localhost, or one of its own network addresses. Resolved on the executor, never the client thread. */
@@ -528,28 +544,21 @@ class ObsClips extends WebSocketListener {
 		}
 	}
 
-	String clip(String host, String path) {
-		try {
-			if (!thisPc(host) || !video(path) || !REPLAY.matcher(java.nio.file.Paths.get(path).getFileName().toString()).matches()) return null;
-			var at = java.nio.file.Files.readAttributes(java.nio.file.Paths.get(path), java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
-			if (!at.isRegularFile() || at.size() <= 0 || at.size() >= 4L << 30 || at.creationTime().toMillis() < batchAt - 2_000 || now() - at.lastModifiedTime().toMillis() > 120_000) return null;
-			for (var r : roots) if (inside(path, r) != null) return r;
-		} catch (Exception e) {
-		}
-		return null;
-	}
-
 	/**
-	 * The file at {@code path}, when it's a plain file (not a link) whose real folder is inside {@code root}. The only
-	 * place Reel reaches outside RuneLite's folder: one clip OBS saved for it, in OBS's own recording folder.
+	 * The saved clip, only when it's what OBS just saved for us: OBS on this computer (loopback), a video file named as
+	 * OBS names one, in Reel's OBS folder (only its name is taken from what OBS says), a sane size, made after we asked
+	 * for the save. The file, else null.
 	 */
-	static Filepath inside(String path, String root) {
+	Filepath clip(String host, String path) {
 		try {
-			var p = java.nio.file.Paths.get(path);
-			var a = java.nio.file.Files.readAttributes(p, java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
-			var dir = p.getParent().toRealPath();
-			if (!a.isRegularFile() || root == null || !narrow(root) || !dir.startsWith(java.nio.file.Paths.get(root).toRealPath())) return null;
-			return Filepath.Unchecked.getRooted(dir).join(p.getFileName().toString());
+			if (!thisPc(host) || !video(path)) return null;
+			var n = norm(path);
+			var at = n.lastIndexOf('/');
+			var name = n.substring(at + 1);
+			if (!REPLAY.matcher(name).matches() || !same(n.substring(0, at))) return null;
+			var f = obsDir.join(name);
+			if (!f.isFile() || f.size() <= 0 || f.size() >= 4L << 30 || f.getLastModifiedTime().toMillis() < batchAt - 2_000 || now() - f.getLastModifiedTime().toMillis() > 120_000) return null;
+			return f;
 		} catch (Exception e) {
 			return null;
 		}

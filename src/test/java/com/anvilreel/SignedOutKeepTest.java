@@ -123,7 +123,8 @@ public class SignedOutKeepTest {
 		var obs = tmp.newFolder("Videos").toPath();
 		java.nio.file.Files.write(obs.resolve("clip.mp4"), new byte[]{1, 2});
 		p.kept = new LocalClips(Filepath.Unchecked.getRooted(tmp.getRoot().toPath().resolve("clips")), new Gson(), 1L << 40, 100);
-		p.kept.add(obs.resolve("clip.mp4").toString(), obs.toString(), false, null, "Pet", false, NOW);
+		p.kept.obs = Filepath.Unchecked.getRooted(obs);
+		p.kept.add(Filepath.Unchecked.getRooted(obs).join("clip.mp4"), false, null, "Pet", false, NOW);
 		p.offerPending();
 		p.uploading = true;
 		p.uploadNext();
@@ -223,7 +224,8 @@ public class SignedOutKeepTest {
 		var obs = tmp.newFolder("Videos").toPath();
 		java.nio.file.Files.write(obs.resolve("clip.mp4"), new byte[]{1, 2});
 		p.kept = new LocalClips(Filepath.Unchecked.getRooted(tmp.getRoot().toPath().resolve("clips")), new Gson(), 1L << 40, 100);
-		var c = p.kept.add(obs.resolve("clip.mp4").toString(), obs.toString(), false, null, "Pet", false, NOW);
+		p.kept.obs = Filepath.Unchecked.getRooted(obs);
+		var c = p.kept.add(Filepath.Unchecked.getRooted(obs).join("clip.mp4"), false, null, "Pet", false, NOW);
 		c.owner = ReelPlugin.idOf("other");
 		c.rsn = "Zezima";
 		c.hash = "123";

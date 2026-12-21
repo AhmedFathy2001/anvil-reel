@@ -112,7 +112,8 @@ public class ClipOrdersTest {
 		var dir = java.nio.file.Files.createTempDirectory("reel-held");
 		var f = java.nio.file.Files.createFile(dir.resolve("Replay 2026-12-12 10-00-00.mp4"));
 		var k = new LocalClips(net.runelite.client.util.Filepath.Unchecked.getRooted(dir.resolve("kept")), new com.google.gson.Gson(), 1L << 30, 100);
-		var c = k.add(f.toString(), dir.toString(), false, ev, "x", false, 1);
+		k.obs = net.runelite.client.util.Filepath.Unchecked.getRooted(dir);
+		var c = k.add(net.runelite.client.util.Filepath.Unchecked.getRooted(dir).join(f.getFileName().toString()), false, ev, "x", false, 1);
 		c.held = true;
 		assertTrue(k.waiting().isEmpty());
 		c.held = false;

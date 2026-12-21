@@ -19,11 +19,11 @@ final class ObsSetup {
 		{"Open OBS", "Open OBS, then let Reel talk to it: in OBS click Tools, WebSocket Server Settings, and tick Enable WebSocket server."},
 		{"Let Reel talk to OBS", "Paste OBS's password below. In OBS: Tools, WebSocket Server Settings, Show Connect Info, then copy the password."},
 		{"Turn on OBS's instant replay", "Press Let Reel set it up below. Reel turns on OBS's instant replay and makes it long enough for clips."},
-		{"Choose where clips are saved", "Pick a folder just for clips in OBS: Settings, Output, Recording Path, for example Videos/OBS. A whole drive or your home folder won't do."},
+		{"Choose where clips are saved", "Save OBS clips in Reel's folder: press Let Reel set it up, or in OBS set Settings, Output, Recording Path to the folder Reel shows in chat."},
 	};
 
 	/** Each step's problem, short (the panel's row; the step's full fix is its tooltip). */
-	static final String[] PROBLEMS = {"Open OBS. Then in OBS: Tools, WebSocket Server Settings, tick Enable", "Paste OBS's password below", "Press Let Reel set it up", "Pick a folder just for clips in OBS"};
+	static final String[] PROBLEMS = {"Open OBS. Then in OBS: Tools, WebSocket Server Settings, tick Enable", "Paste OBS's password below", "Press Let Reel set it up", "Save OBS clips in Reel's folder"};
 
 	enum Mark { DONE, NOW, TODO }
 

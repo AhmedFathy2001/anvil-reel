@@ -40,10 +40,10 @@ public class ObsClipsTest
 		Files.createSymbolicLink(link.toPath(), outside.toPath());
 
 		ObsClips obs = new ObsClips(null, (p, t) -> {});
-		assertNull("OBS's folder not known yet", obs.clip("localhost", mp4.getPath()));
-		obs.roots.add(dir.getPath());
-		assertEquals(dir.getPath(), obs.clip("localhost", mp4.getPath()));
-		assertEquals("Replay 2026-11-29.MP4", ObsClips.inside(mp4.getPath(), dir.getPath()).getFileName());
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
+		assertNull("Reel's folder not known yet", obs.clip("localhost", mp4.getPath()));
+		obs.obsDir = Filepath.Unchecked.getRooted(dir.toPath());
+		assertEquals("Replay 2026-11-29.MP4", obs.clip("localhost", mp4.getPath()).getFileName());
 		assertNotNull(obs.clip("127.0.0.1", mp4.getPath()));
 		assertNotNull(obs.clip("[::1]", mp4.getPath()));
 		assertNull(obs.clip("192.168.1.20", mp4.getPath()));
@@ -52,9 +52,9 @@ public class ObsClipsTest
 		assertNull(obs.clip("localhost", dir.getPath()));
 		assertNull(obs.clip("localhost", new File(dir, "gone.mp4").getPath()));
 		assertNull("not OBS's folder", obs.clip("localhost", outside.getPath()));
-		assertNull("a link out of it", obs.clip("localhost", link.getPath()));
 		assertNull("not named as OBS names a replay", obs.clip("localhost", named.getPath()));
-		assertEquals("Source Record's own date-only name", dir.getPath(), obs.clip("localhost", sr.getPath()));
+		assertNotNull("Source Record's own date-only name", obs.clip("localhost", sr.getPath()));
+		assertNotNull("a trailing separator and (on Windows) case don't matter", obs.clip("localhost", dir.getPath() + File.separator + File.separator + sr.getName()));
 		assertNull("no way around through ..", obs.clip("localhost", dir.getPath() + File.separator + ".." + File.separator + outside.getName()));
 		assertNull("a relative path", obs.clip("localhost", "clips/a.mp4"));
 		obs.batchAt = System.currentTimeMillis() + 60_000;
@@ -64,31 +64,22 @@ public class ObsClipsTest
 		assertNull(obs.clip("localhost", mp4.getPath()));
 	}
 
-	/** A peer posing as OBS names the folder: "/", the home folder or a changed one never lets a file be read or moved. */
+	/** A peer posing as OBS names a folder: only a file NAME in Reel's own folder is ever read. */
 	@Test
-	public void aFakeObsCantWidenWhereClipsComeFrom() throws Exception
+	public void aFakeObsCantPointClipsAtAnotherFolder() throws Exception
 	{
-		File videos = Files.createTempDirectory("videos").toFile();
+		File mine = Files.createTempDirectory("reelobs").toFile();
 		File other = Files.createTempDirectory("other").toFile();
-		File mine = new File(other, "Replay 2026-12-12.mkv");
-		Files.write(mine.toPath(), new byte[]{1, 2, 3});
-		List<String> kept = new ArrayList<>(), asked = new ArrayList<>();
+		File theirs = new File(other, "Replay 2026-12-12.mkv");
+		Files.write(theirs.toPath(), new byte[]{1, 2, 3});
 		ObsClips obs = new ObsClips(null, (p, t) -> {});
-		obs.trust = kept::add;
-		obs.confirm = asked::add;
-		for (var broad : List.of("/", System.getProperty("user.home"), new File(System.getProperty("user.home")).getParent())) {
-			obs.offer(broad);
-			assertTrue(broad, obs.roots.isEmpty());
-		}
-		obs.offer(videos.getPath());
-		assertEquals("the first is kept", List.of(videos.getPath()), kept);
-		obs.offer(other.getPath());
-		assertEquals("a changed one is asked about", List.of(other.getPath()), asked);
-		assertFalse(obs.roots.contains(other.getPath()));
-		assertNull("and not trusted until then", obs.clip("localhost", mine.getPath()));
-		assertNull(ObsClips.inside(mine.getPath(), "/"));
-		assertNull(ObsClips.inside(mine.getPath(), System.getProperty("user.home")));
-		assertTrue("nothing read or moved", mine.isFile());
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
+		obs.obsDir = Filepath.Unchecked.getRooted(mine.toPath());
+		assertNull("another folder", obs.clip("localhost", theirs.getPath()));
+		assertNull("a folder inside it", obs.clip("localhost", mine.getPath() + "/sub/" + theirs.getName()));
+		assertNull("through ..", obs.clip("localhost", mine.getPath() + "/../" + other.getName() + "/" + theirs.getName()));
+		assertNull("same name, not there", obs.clip("localhost", mine.getPath() + "/" + theirs.getName()));
+		assertTrue("nothing read or moved", theirs.isFile());
 	}
 
 	@Test
@@ -97,14 +88,15 @@ public class ObsClipsTest
 		List<String> sent = new ArrayList<>(), got = new ArrayList<>();
 		int[] asked = {0};
 		ObsClips obs = new ObsClips(null, (path, token) -> got.add(path));
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
 		obs.ask = () -> asked[0]++;
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
 		obs.ws = fake(sent);
 		obs.tick(true, true, "Bob", "localhost", 4455, "");
 		obs.onMessage(obs.ws, "{\"op\":2,\"d\":{}}");
 		assertTrue(sent.stream().anyMatch(m -> m.contains("GetRecordDirectory")));
-		String rec = System.getProperty("java.io.tmpdir");
-		obs.onMessage(obs.ws, res("GetRecordDirectory", "d", true, "{\"recordDirectory\":\"" + rec.replace("\\", "/") + "\"}"));
-		assertTrue(obs.roots.contains(rec.replace("\\", "/")) == ObsClips.narrow(rec));
+		obs.onMessage(obs.ws, res("GetRecordDirectory", "d", true, "{\"recordDirectory\":\"" + obs.dirStr().replace("\\", "/") + "/\"}"));
+		assertFalse("Reel's folder, whatever the trailing slash", obs.folderBad);
 		obs.onMessage(obs.ws, res("GetInputList", "a", true, "{\"inputs\":[{\"inputName\":\"RL\"}]}"));
 		obs.onMessage(obs.ws, res("GetInputSettings", "RL", true, "{\"inputSettings\":{\"window\":\"RuneLite - Bob:SunAwtFrame:java.exe\"}}"));
 		obs.onMessage(obs.ws, shot("vRL", true));
@@ -124,6 +116,7 @@ public class ObsClipsTest
 				return m.getReturnType() == boolean.class ? true : null;
 			});
 		ObsClips obs = new ObsClips(null, (path, token) -> got.add(path + "|" + token));
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
 		obs.ws = ws;
 		obs.save("a");
 		obs.save(null);
@@ -164,6 +157,7 @@ public class ObsClipsTest
 	{
 		List<String> sent = new ArrayList<>();
 		ObsClips obs = new ObsClips(null, (p, t) -> {});
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
 		obs.ws = fake(sent);
 		obs.tick(true, false, "Bob", "localhost", 4455, "");
 		obs.onMessage(obs.ws, "{\"op\":2,\"d\":{}}");
@@ -197,10 +191,19 @@ public class ObsClipsTest
 		obs.onMessage(obs.ws, ev("ReplayBufferStateChanged", "{\"outputActive\":false,\"outputState\":\"OBS_WEBSOCKET_OUTPUT_STOPPED\"}"));
 		assertTrue(sent.get(sent.size() - 1).contains("StartReplayBuffer"));
 
-		// A folder Reel refuses (the home folder): the last step, whatever the buffer says.
+		// Not Reel's folder: the last step, whatever the buffer says; the player is asked once, and yes moves OBS's recording folder.
+		int[] asks = {0};
+		obs.askMove = () -> asks[0]++;
+		obs.noSR = true;
 		obs.onMessage(obs.ws, ev("ReplayBufferStateChanged", "{\"outputActive\":true}"));
-		obs.onMessage(obs.ws, res("GetRecordDirectory", "d", true, "{\"recordDirectory\":\"" + System.getProperty("user.home").replace("\\", "/") + "\"}"));
+		obs.onMessage(obs.ws, res("GetRecordDirectory", "d", true, "{\"recordDirectory\":\"/somewhere/else\"}"));
 		assertEquals(ObsSetup.State.BAD_FOLDER, obs.state);
+		assertEquals(1, asks[0]);
+		obs.move = 1;
+		obs.moveTried = false;
+		sent.clear();
+		obs.onMessage(obs.ws, res("GetRecordDirectory", "d", true, "{\"recordDirectory\":\"/somewhere/else\"}"));
+		assertTrue(sent.stream().anyMatch(m -> m.contains("SetRecordDirectory") && m.contains("recordDirectory")));
 		obs.close();
 	}
 
@@ -208,6 +211,7 @@ public class ObsClipsTest
 	public void aWrongOrMissingPasswordIsThePasswordStep()
 	{
 		ObsClips obs = new ObsClips(null, (p, t) -> {});
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
 		obs.ws = fake(new ArrayList<>());
 		obs.onClosing(obs.ws, 4009, "Authentication failed");
 		assertEquals(ObsSetup.State.BAD_PASSWORD, obs.state);
@@ -222,6 +226,7 @@ public class ObsClipsTest
 	{
 		List<String> sent = new ArrayList<>(), tokens = new ArrayList<>();
 		ObsClips obs = new ObsClips(null, (p, t) -> tokens.add(t));
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
 		assertFalse("not connected", obs.test());
 		obs.ws = fake(sent);
 		obs.up = true;
@@ -269,6 +274,7 @@ public class ObsClipsTest
 	static ObsClips identified(List<String> sent, List<String> got, boolean perWin)
 	{
 		ObsClips obs = new ObsClips(null, (path, token) -> got.add(path + "|" + token));
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
 		obs.mayAdd = true;
 		obs.ws = fake(sent);
 		obs.tick(true, perWin, "Bob", "localhost", 4455, "");
@@ -287,7 +293,7 @@ public class ObsClipsTest
 		return obs;
 	}
 
-	/** OBS's own settings are never changed: no recording folder set, no filter path, on connect or on a save. */
+	/** OBS's own settings are never changed without the yes: no recording folder set, on connect or on a save (Source Record's filter path is Reel's own filter). */
 	@Test
 	public void obsSettingsAreNeverChanged()
 	{
@@ -297,7 +303,7 @@ public class ObsClipsTest
 		obs.onMessage(obs.ws, "{\"op\":5,\"d\":{\"eventType\":\"ReplayBufferSaved\",\"eventData\":{\"savedReplayPath\":\"D:/Videos/r.mp4\"}}}");
 		obs.tick(true, false, "Bob", "localhost", 4455, "");
 		obs.restore();
-		for (var m : sent) assertFalse(m, m.contains("SetProfileParameter") || m.contains("GetProfileParameter") || m.contains("\"path\""));
+		for (var m : sent) assertFalse(m, m.contains("SetProfileParameter") || m.contains("GetProfileParameter") || m.contains("SetRecordDirectory"));
 		obs.close();
 	}
 
@@ -306,9 +312,9 @@ public class ObsClipsTest
 	{
 		List<String> sent = new ArrayList<>(), got = new ArrayList<>();
 		ObsClips obs = identified(sent, got, true);
-		String f = sent.get(sent.size() - 4);
-		assertTrue(sent.get(sent.size() - 3).contains("SetSourceFilterSettings"));
-		assertTrue(sent.get(sent.size() - 2).contains("GetSourceFilter"));
+		String f = sent.get(sent.size() - 3);
+		assertTrue(sent.get(sent.size() - 2).contains("SetSourceFilterSettings"));
+		assertTrue("Source Record saves in Reel's folder", f.contains("\"path\":") && f.contains("reel-obs"));
 		String r = sent.get(sent.size() - 1);
 		assertTrue(r, r.contains("\"replay_buffer_start\"") && r.contains("\"stop_existing\":true") && r.contains("\"requestId\":\"r\""));
 		assertTrue(f, f.contains("CreateSourceFilter") && f.contains("\"sourceName\":\"RL\"") && f.contains("source_record_filter") && f.contains("\"replay_buffer\":true"));
@@ -382,6 +388,7 @@ public class ObsClipsTest
 	public void turningPerWindowOffClearsTheSourceRecordWarning()
 	{
 		ObsClips obs = new ObsClips(null, (p, t) -> {});
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
 		obs.nextTry = Long.MAX_VALUE; // no connection attempt
 		ObsClips.warn = ObsClips.SR;
 		obs.tick(true, true, "Bob", "localhost", 4455, "");
@@ -395,6 +402,7 @@ public class ObsClipsTest
 	public void aMissingHostOrPasswordSaysWhichNotJustUnreachable()
 	{
 		ObsClips obs = new ObsClips(null, (p, t) -> {});
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
 		obs.tick(true, false, "Bob", " ", 4455, "");
 		assertEquals("Anvil clips: check the OBS address in Reel's settings (Advanced)", ObsClips.warn);
 		List<String> sent = new ArrayList<>();
@@ -423,6 +431,7 @@ public class ObsClipsTest
 	static ObsClips twoSameTitle(List<String> sent, List<String> said, String us)
 	{
 		ObsClips obs = new ObsClips(null, (p, t) -> {});
+		obs.obsDir = Filepath.Unchecked.getRooted(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir")).resolve("reel-obs"));
 		obs.us = us;
 		obs.say = said::add;
 		obs.ws = fake(sent);

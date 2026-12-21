@@ -46,6 +46,7 @@ final class Util {
 			{"hook.bad", "Anvil Reel: that isn't a Discord webhook address"},
 			{"obsSR", "Anvil clips: to clip each client on its own, install the Source Record plugin in OBS"},
 			{"obsHost", "Anvil clips: check the OBS address in Reel's settings (Advanced)"},
+			{"obsFolder", "Anvil clips: set OBS's recording path to {} (OBS: Settings, Output, Recording Path). It's copied for you."},
 			{"obsDown", "Anvil clips: open OBS to save clips"},
 			{"obsPw", "Anvil clips: paste OBS's password in Reel's side panel"},
 			{"obsBufOff", "Anvil clips: turn on OBS's instant replay (Reel's side panel can do it for you)"},

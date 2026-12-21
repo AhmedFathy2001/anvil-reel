@@ -226,11 +226,18 @@ public class ReelPlugin extends Plugin {
 		obs = new ObsClips(okHttp, (p, t) -> executor.execute(() -> saved(p, t)));
 		obs.say = this::warn;
 		obs.mayAdd = config.obsAdd();
-		var trusted = configManager.getConfiguration(ReelConfig.GROUP, "obsRoots");
-		if (trusted != null) for (var r : trusted.split("\n")) if (!r.isEmpty()) obs.roots.add(r);
-		obs.trust = r -> configManager.setConfiguration(ReelConfig.GROUP, "obsRoots", String.join("\n", obs.roots));
-		obs.confirm = r -> {
-			newRoot = r;
+		configManager.unsetConfiguration(ReelConfig.GROUP, "obsRoots");
+		try {
+			var od = getPluginDirectory().join("obs");
+			od.createDirectories();
+			obs.obsDir = od;
+		} catch (IOException e) {
+			log.debug("Anvil Reel", e);
+		}
+		var mv = configManager.getConfiguration(ReelConfig.GROUP, "obsMove");
+		obs.move = "yes".equals(mv) ? 1 : "no".equals(mv) ? 2 : 0;
+		obs.askMove = () -> {
+			obsMoveAsk = true;
 			if (client.getGameState() == GameState.LOGIN_SCREEN) askObs();
 		};
 		obs.ask = () -> {
@@ -240,6 +247,7 @@ public class ReelPlugin extends Plugin {
 		try {
 			pending = new LocalTapes(getPluginDirectory().join("pending"), config.localCapGb() * GB);
 			kept = new LocalClips(getPluginDirectory().join("clips"), gson, config.clipCapGb() * GB, config.clipKeep());
+			kept.obs = obs.obsDir;
 		} catch (IOException e) {
 			pending = null;
 		}
@@ -778,7 +786,7 @@ public class ReelPlugin extends Plugin {
 		if (token.startsWith("=")) {
 			var key = token.substring(1);
 			var ev = orders.event(key);
-			var c = k.add(path, root, config.keepClips(), ev, ev == null ? null : Moments.caption(rsn, ev), false, now());
+			var c = k.add(root, config.keepClips(), ev, ev == null ? null : Moments.caption(rsn, ev), false, now());
 			c.held = true;
 			c.owner = anvilId();
 			c.rsn = rsn;
@@ -792,7 +800,7 @@ public class ReelPlugin extends Plugin {
 			return;
 		}
 		var e = local.remove(token);
-		var c = k.add(path, root, config.keepClips(), e, e == null ? null : Moments.caption(rsn, e), false, now());
+		var c = k.add(root, config.keepClips(), e, e == null ? null : Moments.caption(rsn, e), false, now());
 		c.rsn = rsn;
 		c.hash = api.accountHash;
 		var f = k.file(c);
@@ -1033,19 +1041,18 @@ public class ReelPlugin extends Plugin {
 	}
 
 	volatile boolean obsAsk;
-	/** A folder OBS reported that isn't one the player trusts yet: asked at the login screen. */
-	volatile String newRoot;
+	/** OBS's replay buffer saves outside Reel's folder: asked once at the login screen whether to move it. */
+	volatile boolean obsMoveAsk;
 
 	/** At the login screen, never mid-game: may Reel add its filter (and a capture scene) to OBS? Asked once. */
 	void askObs() {
-		var r = newRoot;
-		if (r != null) {
-			newRoot = null;
+		if (obsMoveAsk) {
+			obsMoveAsk = false;
 			SwingUtilities.invokeLater(() -> {
-				if (JOptionPane.showConfirmDialog(panel, "OBS now says it saves replays in:\n" + r + "\n\nAnvil Reel only takes clips from the folder you use. Take clips from this folder too?", "Anvil Reel", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION) {
-					obs.roots.add(r);
-					obs.trust.accept(r);
-				}
+				var yes = JOptionPane.showConfirmDialog(panel, "Save OBS clips in Reel's folder?\n\nThis changes where OBS saves recordings, to:\n" + obs.dirStr() + "\n\nReel only takes clips from that folder.", "Anvil Reel", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
+				configManager.setConfiguration(ReelConfig.GROUP, "obsMove", yes ? "yes" : "no");
+				obs.move = yes ? 1 : 2;
+				if (!yes) obsFolderTip();
 			});
 		}
 		if (!obsAsk) return;
@@ -1055,6 +1062,16 @@ public class ReelPlugin extends Plugin {
 			configManager.setConfiguration(ReelConfig.GROUP, "obsAddAsked", "1");
 			configManager.setConfiguration(ReelConfig.GROUP, "obsAdd", yes);
 		});
+	}
+
+	/** The player said no: where to point OBS themselves (the path is copied too). */
+	void obsFolderTip() {
+		try {
+			java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(obs.dirStr()), null);
+		} catch (RuntimeException e) {
+			// No clipboard: the path is in the line.
+		}
+		warn(msg("obsFolder", obs.dirStr()));
 	}
 
 	// ---- The scene recorder: session, live, clips' replays ----

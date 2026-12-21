@@ -10,11 +10,11 @@ import net.runelite.client.util.Filepath;
 /**
  * Reel's OBS clips: each one Reel asked OBS to save, kept for upload while signed out (or when the site
  * had no room), and as the player's own copy after. With "Keep Reel's clips in Reel's folder" the file is
- * moved into {@code dir} and Reel owns it (cap and age apply to the file). Without, it stays in OBS's
- * folder and only its entry is kept: Reel never deletes it.
+ * moved into {@code dir} and Reel owns it (cap and age apply to the file). Without, it stays in Reel's
+ * OBS folder and only its entry is kept: Reel never deletes it.
  *
  * Kept: a clip waiting for upload stays until 14 days old (then a chat note). An uploaded one in Reel's
- * folder goes oldest first past the size cap, and at 14 days. Entries of clips left in OBS's folder: at
+ * folder goes oldest first past the size cap, and at 14 days. Entries of clips left in Reel's OBS folder: at
  * most {@code maxEntries} waiting, the oldest leaving the list (the file untouched). A file the player
  * moved or deleted is dropped from the list without a word.
  */
@@ -22,8 +22,8 @@ class LocalClips {
 	static final long MAX_AGE_MS = 14L * 86_400_000;
 
 	static final class Clip {
-		/** The file: its name in Reel's folder (moved), or its path in OBS's folder {@code root}. */
-		String name, path, root;
+		/** The file's name: in Reel's clips folder (moved), or in Reel's OBS folder. */
+		String name;
 		boolean moved, uploaded;
 		/** Saved signed in: its owner (the site's id for the person, or the sign-in's token hash; null: signed out, waits for Upload), and the character it is of. */
 		String owner, rsn, hash;
@@ -36,6 +36,8 @@ class LocalClips {
 	}
 
 	final Filepath dir, list;
+	/** Reel's OBS folder: where a clip not moved into {@code dir} stays. */
+	volatile Filepath obs;
 	final Gson gson;
 	volatile long capBytes;
 	volatile int maxEntries;
@@ -49,7 +51,7 @@ class LocalClips {
 		this.maxEntries = maxEntries;
 		try (var r = list.openReader()) {
 			var a = gson.fromJson(r, Clip[].class);
-			if (a != null) for (var c : a) if (c != null && c.path != null) clips.add(c);
+			if (a != null) for (var c : a) if (c != null && c.name != null) clips.add(c);
 		} catch (IOException | RuntimeException e) {
 			// None yet, or unreadable: start empty.
 		}
@@ -59,16 +61,14 @@ class LocalClips {
 	 * A clip OBS just saved at {@code src} (the one path it named): moved into Reel's folder when {@code take},
 	 * else listed where it is. Returns the file to read it from now.
 	 */
-	synchronized Clip add(String path, String root, boolean take, JsonObject event, String caption, boolean uploaded, long now) {
+	synchronized Clip add(Filepath src, boolean take, JsonObject event, String caption, boolean uploaded, long now) {
 		var c = new Clip();
 		c.event = event;
 		c.caption = caption;
 		c.uploaded = uploaded;
 		c.at = now;
-		c.path = path;
-		c.root = root;
+		c.name = src.getFileName();
 		try {
-			var src = ObsClips.inside(path, root);
 			c.bytes = src.size();
 			if (take) {
 				dir.createDirectories();
@@ -101,7 +101,7 @@ class LocalClips {
 	/** Its file, or null when it's gone (or no longer a plain file inside OBS's folder). */
 	Filepath file(Clip c) {
 		try {
-			return c.moved ? dir.join(c.name) : ObsClips.inside(c.path, c.root);
+			return c.moved ? dir.join(c.name) : obs == null || c.name == null ? null : obs.join(c.name);
 		} catch (RuntimeException e) {
 			return null;
 		}
