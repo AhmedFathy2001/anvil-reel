@@ -110,7 +110,9 @@ public class ReelPlugin extends Plugin {
 	int fails;
 	long nextSend, meAt;
 	/** Not signed in: each clip's moment by its local token ("~n"). */
-	final Map<String, JsonObject> local = new ConcurrentHashMap<>();
+	final Map<String, JsonObject> local = Collections.synchronizedMap(new LinkedHashMap<String, JsonObject>() {
+		@Override protected boolean removeEldestEntry(Map.Entry<String, JsonObject> e) { return size() > 64; }
+	});
 	final AtomicInteger localSeq = new AtomicInteger();
 	/** Signed in: the clips saved for moments, by key (ours at once, the site's at saveAt). */
 	final ClipOrders orders = new ClipOrders();
@@ -160,8 +162,43 @@ public class ReelPlugin extends Plugin {
 		}
 	}
 
+	/** The sign-in token lives in a file in the plugin's folder, not in the shared settings. */
+	Filepath tokenFile() throws IOException { return getPluginDirectory().join("token"); }
+
+	/** The saved token; one still in the old settings key moves to the file first. */
+	String loadToken() {
+		try {
+			var old = configManager.getConfiguration(ReelConfig.GROUP, "token");
+			if (!empty(old)) {
+				saveToken(old);
+				configManager.unsetConfiguration(ReelConfig.GROUP, "token");
+			}
+			var f = tokenFile();
+			if (!f.isFile()) return null;
+			var t = new String(read(f), java.nio.charset.StandardCharsets.UTF_8).trim();
+			return t.isEmpty() ? null : t;
+		} catch (IOException | RuntimeException e) {
+			return null;
+		}
+	}
+
+	void saveToken(String t) throws IOException {
+		var f = tokenFile();
+		f.getParent().createDirectories();
+		f.write(t.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+	}
+
+	void dropToken() {
+		try {
+			tokenFile().deleteIfExists();
+		} catch (IOException | RuntimeException e) {
+			log.debug("Anvil Reel", e);
+		}
+	}
+
 	@Override
 	protected void startUp() {
+		ObsClips.warn = null;
 		migrateKeys(k -> configManager.getConfiguration(ReelConfig.GROUP, k), (k, v) -> configManager.setConfiguration(ReelConfig.GROUP, k, v), k -> configManager.unsetConfiguration(ReelConfig.GROUP, k));
 		executor = Executors.newSingleThreadScheduledExecutor();
 		// The Live and Clips tabs load here, never behind an upload on the executor.
@@ -171,7 +208,7 @@ public class ReelPlugin extends Plugin {
 			return t;
 		});
 		api = new ReelApi(okHttp, gson);
-		api.token = configManager.getConfiguration(ReelConfig.GROUP, "token");
+		api.token = loadToken();
 		panel = new ReelPanel(this);
 		var lastTab = configManager.getConfiguration(ReelConfig.GROUP, "panelTab");
 		SwingUtilities.invokeLater(() -> panel.tab(lastTab == null || !lastTab.matches("Me|Live|Clips") ? "Me" : lastTab));
@@ -244,6 +281,8 @@ public class ReelPlugin extends Plugin {
 		obs.close();
 		executor.shutdownNow();
 		browseExec.shutdownNow();
+		ObsClips.warn = null;
+		SceneTape.hw = false;
 		SwingUtilities.invokeLater(() -> panel.liveSince(0));
 		tape.clear();
 		me = null;
@@ -325,7 +364,11 @@ public class ReelPlugin extends Plugin {
 			if (t == null) return;
 			api.token = t;
 			siteOwner = null;
-			configManager.setConfiguration(ReelConfig.GROUP, "token", t);
+			try {
+				saveToken(t);
+			} catch (IOException | RuntimeException e) {
+				warn("Couldn't keep your sign-in on this PC: you'll sign in again next time.");
+			}
 			fetchMe();
 			offered = consent = false;
 			notOurs.clear();
@@ -338,7 +381,7 @@ public class ReelPlugin extends Plugin {
 	void forget() {
 		api.token = null;
 		siteOwner = null;
-		configManager.unsetConfiguration(ReelConfig.GROUP, "token");
+		dropToken();
 		me = null;
 		letGo(orders.unansweredAll());
 		synchronized (outbox) { outbox.clear(); }
@@ -651,16 +694,22 @@ public class ReelPlugin extends Plugin {
 			var key = str(c, "key");
 			var act = ob ? orders.order(key, t, t == null, c.has("at") ? c.get("at").getAsLong() : 0, now(), config.orderExpirySec() * 1000L) : ClipOrders.Act.NONE;
 			if (act == ClipOrders.Act.SAVE) {
-				if (t != null && !what.isEmpty()) tell("Clipping: " + what);
+				if (t != null && !what.isEmpty()) tell("Clipping: " + Text.removeTags(what));
 				// RuneLite's shared scheduler: the save is one socket message and must land on time, never behind an upload.
-				sharedExec.schedule(() -> { if (!tape.hid()) obs.save("=" + key); }, Math.max(0, at - now()), MILLISECONDS);
+				sharedExec.schedule(() -> { if (running() && !tape.hid()) obs.save("=" + key); }, Math.max(0, at - now()), MILLISECONDS);
 			} else if (act == ClipOrders.Act.UPLOAD) executor.execute(() -> upload(key));
 			var rp = str(c, "replay");
 			// Its poster: this frame, only while it is still the moment (a late or missed order takes none).
 			if (!rp.isEmpty() && now() - (c.has("at") ? c.get("at").getAsLong() : 0) < 15_000) poster(rp);
 			long back = c.has("back") ? Math.min(c.get("back").getAsLong(), 55_000) : 30_000;
-			if (!rp.isEmpty()) sharedExec.schedule(() -> executor.execute(() -> postReplay(rp, at - back, at, true)), Math.max(0, at - now()) + 700, MILLISECONDS);
+			if (!rp.isEmpty()) sharedExec.schedule(() -> { if (running()) executor.execute(() -> postReplay(rp, at - back, at, true)); }, Math.max(0, at - now()) + 700, MILLISECONDS);
 		}
+	}
+
+	/** Between startUp and shutDown: a late callback from RuneLite's shared scheduler does nothing after it. */
+	boolean running() {
+		var ex = executor;
+		return ex != null && !ex.isShutdown();
 	}
 
 	@Inject net.runelite.client.ui.DrawManager drawManager;
@@ -674,12 +723,16 @@ public class ReelPlugin extends Plugin {
 			if (PosterShot.plan(client, tape.hid()) != null) drawManager.requestNextFrameListener(img -> {
 				var p = PosterShot.plan(client, tape.hid());
 				var ex = executor;
-				if (p != null && ex != null) ex.execute(() -> {
-					try {
-						var j = PosterShot.jpeg(img, p);
-						if (j != null && PosterShot.stillOk(tape.hid())) api.call(api.req("/api/plugin/replay/poster").header("X-Replay-Token", token).post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("image/jpeg"), j)).build());
-					} catch (IOException | RuntimeException e) { }
-				});
+				if (p != null && ex != null && !ex.isShutdown()) try {
+					ex.execute(() -> {
+						try {
+							var j = PosterShot.jpeg(img, p);
+							if (j != null && PosterShot.stillOk(tape.hid())) api.call(api.req("/api/plugin/replay/poster").header("X-Replay-Token", token).post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("image/jpeg"), j)).build());
+						} catch (IOException | RuntimeException e) { }
+					});
+				} catch (java.util.concurrent.RejectedExecutionException e) {
+					// Shut down meanwhile: no poster.
+				}
 			});
 		});
 	}
@@ -696,7 +749,10 @@ public class ReelPlugin extends Plugin {
 		}
 		var t = "~" + localSeq.incrementAndGet();
 		local.put(t, e);
-		sharedExec.schedule(() -> { if (!tape.hid()) obs.save(t); }, afterMs, MILLISECONDS);
+		sharedExec.schedule(() -> {
+			if (running() && !tape.hid()) obs.save(t);
+			else local.remove(t);
+		}, afterMs, MILLISECONDS);
 	}
 
 	/**
@@ -930,7 +986,13 @@ public class ReelPlugin extends Plugin {
 	}
 
 	/** A page on Anvil (a site path). */
-	void openSite(String path) { if (path != null && path.startsWith("/")) LinkBrowser.browse(ReelApi.site + path); }
+	void openSite(String path) {
+		var p = ReelApi.sitePath(path);
+		if (p != null) browse(ReelApi.site + p);
+	}
+
+	/** The only way a link is opened: it must be on the site itself. */
+	static void browse(String url) { if (ReelApi.onSite(url)) LinkBrowser.browse(url); }
 
 	void tabChosen(String t) { configManager.setConfiguration(ReelConfig.GROUP, "panelTab", t); }
 
@@ -950,14 +1012,15 @@ public class ReelPlugin extends Plugin {
 		if (!living() || !signedIn()) return;
 		var l = api.myLive();
 		if (l == null) return;
-		if (!empty(str(l, "url"))) liveUrl = ReelApi.site + str(l, "url");
+		var u = ReelApi.sitePath(str(l, "url"));
+		if (u != null) liveUrl = ReelApi.site + u;
 		int n = l.has("viewers") && l.get("viewers").isJsonPrimitive() ? l.get("viewers").getAsInt() : 0;
 		SwingUtilities.invokeLater(() -> panel.watching(n));
 	}
 
 	String liveUrl() { return liveUrl != null ? liveUrl : ReelApi.site + "/live"; }
 
-	void openLive() { LinkBrowser.browse(liveUrl()); }
+	void openLive() { browse(liveUrl()); }
 
 	void copyLive() {
 		java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(liveUrl()), null);
@@ -1778,7 +1841,7 @@ public class ReelPlugin extends Plugin {
 			// The site's own link (a public stream at the streamer's name), else the stream's key.
 			var path = str((JsonObject) a[1], "path");
 			if (path != null && path.matches("/live/[A-Za-z0-9_-]{1,64}")) liveUrl = ReelApi.site + path;
-			else if (!empty(str((JsonObject) a[1], "live"))) liveUrl = ReelApi.site + "/live/" + str((JsonObject) a[1], "live");
+			else if (ReelApi.sitePath("/live/" + str((JsonObject) a[1], "live")) != null && str((JsonObject) a[1], "live").matches("[A-Za-z0-9_-]{1,64}")) liveUrl = ReelApi.site + "/live/" + str((JsonObject) a[1], "live");
 		}
 		if (ok && token.indexOf('.') < 0) tell("Replay saved.");
 		var need = ok && a[1] != null ? obj((JsonObject) a[1], "need") : null;

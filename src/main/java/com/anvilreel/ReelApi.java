@@ -33,7 +33,8 @@ class ReelApi {
 	volatile boolean pushViaSite;
 
 	ReelApi(OkHttpClient http, Gson gson) {
-		this.http = http;
+		// Never follow a redirect: the identity headers must not travel to another host.
+		this.http = http == null ? null : http.newBuilder().followRedirects(false).followSslRedirects(false).build();
 		this.gson = gson;
 	}
 
@@ -43,6 +44,27 @@ class ReelApi {
 		} catch (IOException e) {
 			return "unknown";
 		}
+	}
+
+	/** The most the site may send back: a page, or a still. */
+	static final long MAX_BODY = 1L << 20, MAX_IMAGE = 256L << 10;
+	static final Pattern SITE_PATH = Pattern.compile("/(?!/)[A-Za-z0-9/_\\-.?=&%#~]{0,199}");
+
+	/** A site-relative path from the site's own reply, safe to join to the site address; null when it is anything else. */
+	static String sitePath(String p) { return p != null && SITE_PATH.matcher(p).matches() ? p : null; }
+
+	/** Only a link on the site itself ever goes to the browser. */
+	static boolean onSite(String url) {
+		var u = url == null ? null : HttpUrl.parse(url);
+		var s = HttpUrl.parse(site);
+		return u != null && s != null && u.host().equals(s.host());
+	}
+
+	/** At most {@code max} bytes of a body, or null when it is bigger. */
+	static byte[] bounded(ResponseBody body, long max) throws IOException {
+		var src = body.source();
+		src.request(max + 1);
+		return src.getBuffer().size() > max ? null : src.readByteArray();
 	}
 
 	boolean signedIn() { return !empty(token); }
@@ -80,7 +102,9 @@ class ReelApi {
 	/** The status, and the body when it is JSON; an IOException when the site wasn't reached. */
 	Object[] call(Request r) throws IOException {
 		try (var res = send(r).execute()) {
-			var b = res.body() == null ? "" : res.body().string();
+			var raw = res.body() == null ? new byte[0] : bounded(res.body(), MAX_BODY);
+			if (raw == null) throw new IOException("Reply too big");
+			var b = new String(raw, StandardCharsets.UTF_8);
 			JsonObject o = null;
 			try {
 				var e = new JsonParser().parse(b);
@@ -123,9 +147,8 @@ class ReelApi {
 		try (var res = send(req(path).get().build()).execute()) {
 			var body = res.body();
 			var type = body == null || body.contentType() == null ? "" : body.contentType().toString();
-			if (res.code() != 200 || !(type.startsWith("image/jpeg") || type.startsWith("image/png")) || body.contentLength() > 256 << 10) return null;
-			var b = body.bytes();
-			return b.length > 256 << 10 ? null : b;
+			if (res.code() != 200 || !(type.startsWith("image/jpeg") || type.startsWith("image/png")) || body.contentLength() > MAX_IMAGE) return null;
+			return bounded(body, MAX_IMAGE);
 		}
 	}
 

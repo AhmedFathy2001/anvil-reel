@@ -104,6 +104,7 @@ class ObsClips extends WebSocketListener {
 		if (!perWin && SR.equals(warn)) warn = null;
 		if (!on) close();
 		else if (host == null || host.isBlank()) warn = msg("obsHost");
+		else if (ws == null && now() >= nextTry && !thisPc(host)) failed(null);
 		else if (ws == null && now() >= nextTry) try {
 			pw = password;
 			up = noSR = false;
@@ -517,11 +518,19 @@ class ObsClips extends WebSocketListener {
 		}
 	}
 
+	/** OBS on this computer: localhost, or one of its own network addresses. Resolved on the executor, never the client thread. */
+	static boolean thisPc(String host) {
+		try {
+			var a = InetAddress.getByName(host.replaceAll("[\\[\\]]", ""));
+			return a.isLoopbackAddress() || NetworkInterface.getByInetAddress(a) != null;
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
 	String clip(String host, String path) {
 		try {
-			// OBS on this computer: localhost, or one of its own network addresses.
-			var a = InetAddress.getByName(host.replaceAll("[\\[\\]]", ""));
-			if (!a.isLoopbackAddress() && NetworkInterface.getByInetAddress(a) == null || !video(path) || !REPLAY.matcher(java.nio.file.Paths.get(path).getFileName().toString()).matches()) return null;
+			if (!thisPc(host) || !video(path) || !REPLAY.matcher(java.nio.file.Paths.get(path).getFileName().toString()).matches()) return null;
 			var at = java.nio.file.Files.readAttributes(java.nio.file.Paths.get(path), java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
 			if (!at.isRegularFile() || at.size() <= 0 || at.size() >= 4L << 30 || at.creationTime().toMillis() < batchAt - 2_000 || now() - at.lastModifiedTime().toMillis() > 120_000) return null;
 			for (var r : roots) if (inside(path, r) != null) return r;

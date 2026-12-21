@@ -110,7 +110,7 @@ public interface ReelConfig extends Config {
 
 	// ---- Advanced ----
 
-	@ConfigItem(keyName = "obsHost", name = "OBS address", description = "Leave as localhost. Change it only if OBS listens on another address on this same PC. OBS on another computer won't work.", position = 1, section = advanced)
+	@ConfigItem(keyName = "obsHost", name = "OBS address", description = "Leave as localhost. It must be an address of this PC: OBS on another computer is never connected to.", position = 1, section = advanced)
 	default String obsHost() { return "localhost"; }
 
 	@ConfigItem(keyName = "obsPort", name = "OBS port", description = "Leave as 4455 unless you changed it in OBS (Tools, WebSocket Server Settings).", position = 2, section = advanced)

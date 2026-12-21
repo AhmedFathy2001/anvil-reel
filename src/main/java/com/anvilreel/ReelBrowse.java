@@ -456,14 +456,17 @@ class ReelBrowse extends JPanel {
 	/** A row's still: drawn now if held, else fetched once (off the Swing thread) and the row repainted. */
 	void want(String path, JComponent row) {
 		synchronized (thumbs) {
-			if (thumbs.containsKey(path) || !fetching.add(path)) return;
+			if (thumbs.containsKey(path) || fetching.contains(path)) return;
 		}
 		if (src == null || exec == null || !signedIn.getAsBoolean()) return;
+		synchronized (thumbs) {
+			if (!fetching.add(path)) return;
+		}
 		exec.execute(() -> {
 			Image img = null;
 			try {
 				var b = src.image(path);
-				if (b != null) img = ImageIO.read(new ByteArrayInputStream(b));
+				if (b != null) img = decode(b);
 			} catch (IOException | RuntimeException ignored) {
 				// The tile stays.
 			}
@@ -474,6 +477,22 @@ class ReelBrowse extends JPanel {
 			}
 			if (got != null) SwingUtilities.invokeLater(row::repaint);
 		});
+	}
+
+	/** A picture no wider or taller than 1024 px (its header is read first, so a small file can't claim a huge canvas); else null. */
+	static Image decode(byte[] b) throws IOException {
+		try (var in = ImageIO.createImageInputStream(new ByteArrayInputStream(b))) {
+			var it = ImageIO.getImageReaders(in);
+			if (!it.hasNext()) return null;
+			var rd = it.next();
+			try {
+				rd.setInput(in);
+				if (rd.getWidth(0) > 1024 || rd.getHeight(0) > 1024) return null;
+				return rd.read(0);
+			} finally {
+				rd.dispose();
+			}
+		}
 	}
 
 	Image held(String path) {

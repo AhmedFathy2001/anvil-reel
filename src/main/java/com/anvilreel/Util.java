@@ -87,7 +87,7 @@ final class Util {
 		var pal = str(look, "palette");
 		String tag = hex(look, "tag"), own = "custom".equals(pal) ? hex(look, warn ? "warn" : "text") : null;
 		var text = own != null ? own : warn ? (opaque ? "9e0000" : "ff3b3b") : "plain".equals(pal) ? (opaque ? "000000" : "ffffff") : opaque ? "8f1515" : "ff5c5c";
-		return "<col=" + readable(tag != null ? tag : opaque ? "7a5600" : "ffd700", opaque) + ">[Anvil Reel]</col> <col=" + readable(text, opaque) + ">" + s + "</col>";
+		return "<col=" + readable(tag != null ? tag : opaque ? "7a5600" : "ffd700", opaque) + ">[Anvil Reel]</col> <col=" + readable(text, opaque) + ">" + net.runelite.client.util.Text.removeTags(s) + "</col>";
 	}
 
 	static String hex(JsonObject o, String key) {

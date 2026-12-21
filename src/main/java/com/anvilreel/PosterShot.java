@@ -39,6 +39,8 @@ final class PosterShot {
 	/** Client thread: what a poster may show now, or null when none may be taken. */
 	static Plan plan(Client c, boolean hidden) {
 		if (hidden || SceneTape.hw || c.getGameState() != GameState.LOGGED_IN) return null;
+		// A bank PIN keypad on screen: no poster at all.
+		if (shown(c.getWidget(InterfaceID.BankpinKeypad.UNIVERSE))) return null;
 		var view = new Rectangle(c.getViewportXOffset(), c.getViewportYOffset(), c.getViewportWidth(), c.getViewportHeight());
 		var blank = new ArrayList<Rectangle>();
 		// Split private messages and the world switcher: painted over whenever shown, empty or not.
